@@ -1,0 +1,54 @@
+import { format, isSameDay, parseISO } from 'date-fns';
+import { lt } from 'date-fns/locale';
+
+import type { Activity } from './types';
+
+export function toDayKey(iso: string): string {
+  return format(parseISO(iso), 'yyyy-MM-dd');
+}
+
+export function groupByDay(activities: Activity[]): Map<string, Activity[]> {
+  const days = new Map<string, Activity[]>();
+  for (const activity of activities) {
+    const key = toDayKey(activity.starts_at);
+    const list = days.get(key) ?? [];
+    list.push(activity);
+    days.set(key, list);
+  }
+  for (const list of days.values()) {
+    list.sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+  }
+  return new Map([...days.entries()].sort(([a], [b]) => a.localeCompare(b)));
+}
+
+export function campDays(startsOn: string, endsOn: string): string[] {
+  const days: string[] = [];
+  const end = parseISO(endsOn);
+  let cursor = parseISO(startsOn);
+  while (cursor <= end) {
+    days.push(format(cursor, 'yyyy-MM-dd'));
+    cursor = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate() + 1);
+  }
+  return days;
+}
+
+export function formatDayLabel(dayKey: string): string {
+  return format(parseISO(dayKey), 'EEEE, MMMM d', { locale: lt });
+}
+
+export function formatDayShort(dayKey: string): string {
+  return format(parseISO(dayKey), 'EEE d', { locale: lt });
+}
+
+export function formatTimeRange(activity: Activity): string {
+  const start = parseISO(activity.starts_at);
+  const from = format(start, 'HH:mm');
+  if (!activity.ends_at) {
+    return from;
+  }
+  const end = parseISO(activity.ends_at);
+  if (isSameDay(start, end)) {
+    return `${from}–${format(end, 'HH:mm')}`;
+  }
+  return `${from}–${format(end, 'HH:mm, MMM d', { locale: lt })}`;
+}
