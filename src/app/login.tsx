@@ -37,6 +37,7 @@ export default function LoginScreen() {
     setSigningIn(true);
     try {
       const redirectTo = Linking.createURL('/auth/callback');
+      console.log('[login] redirect URL:', redirectTo);
       const { data, error: oauthError } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: { skipBrowserRedirect: true, redirectTo },
@@ -49,6 +50,7 @@ export default function LoginScreen() {
       }
 
       const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
+      console.log('[login] auth session result:', JSON.stringify(result));
       if (result.type === 'success' && 'url' in result && result.url) {
         const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(
           result.url
@@ -56,7 +58,7 @@ export default function LoginScreen() {
         if (exchangeError) {
           throw exchangeError;
         }
-      } else {
+      } else if (result.type !== 'locked') {
         setSigningIn(false);
       }
     } catch (e) {
