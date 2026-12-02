@@ -1,9 +1,24 @@
 -- StovyklaLAA: pirminė schema
 -- Viena stovykla, iki ~50 narių. Vaidmenys: participant | organizer.
+-- Failas idempotentiškas: gali būti paleidžiamas pakartotinai.
+
+-- ---------- Išvalome senus objektus (jei buvo) ----------
+drop table if exists public.messages cascade;
+drop table if exists public.push_tokens cascade;
+drop table if exists public.invites cascade;
+drop table if exists public.participation cascade;
+drop table if exists public.activities cascade;
+drop table if exists public.camp_members cascade;
+drop table if exists public.camps cascade;
+drop table if exists public.profiles cascade;
+drop function if exists public.join_camp(text);
+drop function if exists public.is_organizer(uuid);
+drop function if exists public.is_member(uuid);
+drop function if exists public.handle_new_user();
 
 create extension if not exists "pgcrypto";
 
--- ---------- Profilis (papildoma info prie auth.users) ----------
+-- ---------- Lentelės ----------
 create table public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
   display_name text not null default '',
@@ -11,6 +26,81 @@ create table public.profiles (
   created_at timestamptz not null default now()
 );
 
+create table public.camps (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  starts_on date not null,
+  ends_on date not null,
+  invite_code text not null unique default substr(replace(gen_random_uuid()::text, '-', ''), 1, 8),
+  created_by uuid not null references public.profiles (id),
+  created_at timestamptz not null default now(),
+  constraint camps_dates_valid check (ends_on >= starts_on)
+);
+
+create table public.camp_members (
+  camp_id uuid not null references public.camps (id) on delete cascade,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  role text not null default 'participant'
+    check (role in ('participant', 'organizer')),
+  joined_at timestamptz not null default now(),
+  primary key (camp_id, user_id)
+);
+
+create table public.activities (
+  id uuid primary key default gen_random_uuid(),
+  camp_id uuid not null references public.camps (id) on delete cascade,
+  title text not null,
+  location text,
+  starts_at timestamptz not null,
+  ends_at timestamptz,
+  description text,
+  image_url text,
+  created_by uuid references public.profiles (id),
+  created_at timestamptz not null default now()
+);
+
+create index activities_camp_starts_idx on public.activities (camp_id, starts_at);
+
+create table public.participation (
+  activity_id uuid not null references public.activities (id) on delete cascade,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  status text not null default 'going' check (status in ('going', 'not_going')),
+  people_count integer not null default 1 check (people_count >= 0),
+  updated_at timestamptz not null default now(),
+  primary key (activity_id, user_id)
+);
+
+create table public.invites (
+  id uuid primary key default gen_random_uuid(),
+  camp_id uuid not null references public.camps (id) on delete cascade,
+  email text,
+  role text not null default 'participant' check (role in ('participant', 'organizer')),
+  token text not null unique default replace(gen_random_uuid()::text, '-', ''),
+  expires_at timestamptz,
+  used_by uuid references public.profiles (id),
+  used_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+create table public.push_tokens (
+  token text primary key,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  platform text not null check (platform in ('ios', 'android')),
+  created_at timestamptz not null default now()
+);
+
+create table public.messages (
+  id uuid primary key default gen_random_uuid(),
+  camp_id uuid not null references public.camps (id) on delete cascade,
+  sender_id uuid not null references public.profiles (id) on delete cascade,
+  body text not null,
+  sent_at timestamptz not null default now(),
+  read_at timestamptz
+);
+
+create index messages_camp_sent_idx on public.messages (camp_id, sent_at);
+
+-- ---------- Funkcijos ir triggeris ----------
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
@@ -33,7 +123,6 @@ create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.handle_new_user();
 
--- ---------- Pagalbinės funkcijos (RLS) ----------
 create or replace function public.is_member(camp uuid)
 returns boolean
 language sql
@@ -62,88 +151,6 @@ as $$
   );
 $$;
 
--- ---------- Stovykla ----------
-create table public.camps (
-  id uuid primary key default gen_random_uuid(),
-  name text not null,
-  starts_on date not null,
-  ends_on date not null,
-  invite_code text not null unique default substr(replace(gen_random_uuid()::text, '-', ''), 1, 8),
-  created_by uuid not null references public.profiles (id),
-  created_at timestamptz not null default now(),
-  constraint camps_dates_valid check (ends_on >= starts_on)
-);
-
--- ---------- Stovyklos nariai ----------
-create table public.camp_members (
-  camp_id uuid not null references public.camps (id) on delete cascade,
-  user_id uuid not null references public.profiles (id) on delete cascade,
-  role text not null default 'participant'
-    check (role in ('participant', 'organizer')),
-  joined_at timestamptz not null default now(),
-  primary key (camp_id, user_id)
-);
-
--- ---------- Veiklos ----------
-create table public.activities (
-  id uuid primary key default gen_random_uuid(),
-  camp_id uuid not null references public.camps (id) on delete cascade,
-  title text not null,
-  location text,
-  starts_at timestamptz not null,
-  ends_at timestamptz,
-  description text,
-  image_url text,
-  created_by uuid references public.profiles (id),
-  created_at timestamptz not null default now()
-);
-
-create index activities_camp_starts_idx on public.activities (camp_id, starts_at);
-
--- ---------- Dalyvavimas ----------
-create table public.participation (
-  activity_id uuid not null references public.activities (id) on delete cascade,
-  user_id uuid not null references public.profiles (id) on delete cascade,
-  status text not null default 'going' check (status in ('going', 'not_going')),
-  people_count integer not null default 1 check (people_count >= 0),
-  updated_at timestamptz not null default now(),
-  primary key (activity_id, user_id)
-);
-
--- ---------- Pakvietimai (el. paštu, vėlesniam etapui) ----------
-create table public.invites (
-  id uuid primary key default gen_random_uuid(),
-  camp_id uuid not null references public.camps (id) on delete cascade,
-  email text,
-  role text not null default 'participant' check (role in ('participant', 'organizer')),
-  token text not null unique default replace(gen_random_uuid()::text, '-', ''),
-  expires_at timestamptz,
-  used_by uuid references public.profiles (id),
-  used_at timestamptz,
-  created_at timestamptz not null default now()
-);
-
--- ---------- Push tokenai ----------
-create table public.push_tokens (
-  token text primary key,
-  user_id uuid not null references public.profiles (id) on delete cascade,
-  platform text not null check (platform in ('ios', 'android')),
-  created_at timestamptz not null default now()
-);
-
--- ---------- Žinutės (stovyklautojas <-> organizatoriai) ----------
-create table public.messages (
-  id uuid primary key default gen_random_uuid(),
-  camp_id uuid not null references public.camps (id) on delete cascade,
-  sender_id uuid not null references public.profiles (id) on delete cascade,
-  body text not null,
-  sent_at timestamptz not null default now(),
-  read_at timestamptz
-);
-
-create index messages_camp_sent_idx on public.messages (camp_id, sent_at);
-
--- ---------- Prisijungimas prie stovyklos pagal pakvietimo kodą ----------
 create or replace function public.join_camp(p_invite_code text)
 returns uuid
 language plpgsql
