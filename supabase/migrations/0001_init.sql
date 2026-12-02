@@ -217,13 +217,31 @@ create policy "activities_write_organizer" on public.activities
 
 -- participation: skaityti nariams, savo įrašus redaguoti pats
 create policy "participation_select_member" on public.participation
-  for select to authenticated using (is_member(camp_id));
+  for select to authenticated
+  using (
+    exists (
+      select 1 from public.activities a
+      where a.id = participation.activity_id
+        and public.is_member(a.camp_id)
+    )
+  );
 create policy "participation_write_own" on public.participation
   for all to authenticated
-  using (user_id = auth.uid())
+  using (
+    user_id = auth.uid()
+    and exists (
+      select 1 from public.activities a
+      where a.id = participation.activity_id
+        and public.is_member(a.camp_id)
+    )
+  )
   with check (
     user_id = auth.uid()
-    and exists (select 1 from public.activities a where a.id = activity_id and public.is_member(a.camp_id))
+    and exists (
+      select 1 from public.activities a
+      where a.id = participation.activity_id
+        and public.is_member(a.camp_id)
+    )
   );
 
 -- invites: skaityti nariams, valdyti organizatoriams, panaudoti gali pats vartotojas
