@@ -1,41 +1,50 @@
-import { useCallback, useState } from 'react';
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { Link, useLocalSearchParams, useRouter } from 'expo-router';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
-import { supabase } from '@/lib/supabase';
+import { completeAuthRedirect } from '@/lib/redirect';
 
 export default function AuthCallbackScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ code?: string; error_description?: string }>();
+  const params = useLocalSearchParams<{
+    code?: string;
+    error?: string;
+    error_description?: string;
+    '#'?: string;
+  }>();
+  const fragment = new URLSearchParams(params['#']);
+  const callbackError =
+    params.error_description ?? fragment.get('error_description') ??
+    params.error ?? fragment.get('error');
+  const { code } = params;
   const [error, setError] = useState<string | null>(null);
 
-  useFocusEffect(
-    useCallback(() => {
-      const description = params.error_description;
-      if (typeof description === 'string') {
-        setError(decodeURIComponent(description));
-        return;
-      }
-      const code = typeof params.code === 'string' ? params.code : params.code?.[0];
-      if (!code) {
-        setError('Nerasta prisijungimo priežastis (code)');
-        return;
-      }
-      supabase.auth
-        .exchangeCodeForSession(code)
-        .then(() => {
+  useEffect(() => {
+    let active = true;
+    completeAuthRedirect(code, callbackError)
+      .then(() => {
+        if (active) {
           router.replace('/');
-        })
-        .catch((e: unknown) => {
+        }
+      })
+      .catch((e: unknown) => {
+        if (active) {
           setError(e instanceof Error ? e.message : 'Nepavyko užbaigti prisijungimo');
-        });
-    }, [params, router])
-  );
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [code, callbackError, router]);
 
   return (
     <View style={styles.container}>
       {error ? (
-        <Text style={styles.error}>{error}</Text>
+        <>
+          <Text style={styles.error}>{error}</Text>
+          <Link href="/login" replace style={styles.link}>Grįžti į prisijungimą</Link>
+        </>
       ) : (
         <ActivityIndicator size="large" color="#2f6f4f" />
       )}
@@ -55,5 +64,10 @@ const styles = StyleSheet.create({
     color: '#c0392b',
     textAlign: 'center',
     fontSize: 15,
+  },
+  link: {
+    color: '#2f6f4f',
+    marginTop: 16,
+    textDecorationLine: 'underline',
   },
 });

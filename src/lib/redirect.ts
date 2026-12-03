@@ -1,19 +1,31 @@
-import Constants from 'expo-constants';
-import { getBundleOrigin } from 'expo/internal/bundle-origin';
 import * as Linking from 'expo-linking';
 
+import { supabase } from './supabase';
+
 export function getAuthRedirectUrl(): string {
-  try {
-    const origin = getBundleOrigin();
-    const host = origin ? new URL(origin).host : '';
-    if (host) {
-      return `exp://${host}/--/auth/callback`;
-    }
-  } catch {
-    return Linking.createURL('/auth/callback');
+  return Linking.createURL('auth/callback');
+}
+
+let lastExchange: {
+  code: string;
+  request: ReturnType<typeof supabase.auth.exchangeCodeForSession>;
+} | undefined;
+
+export async function completeAuthRedirect(code?: string | null, callbackError?: string | null) {
+  if (callbackError) {
+    throw new Error(callbackError);
   }
-  if (Constants.expoConfig?.hostUri) {
-    return `exp://${Constants.expoConfig.hostUri}/--/auth/callback`;
+  if (!code) {
+    throw new Error('Prisijungimo nuorodoje nėra patvirtinimo kodo. Pradėkite iš naujo.');
   }
-  return Linking.createURL('/auth/callback');
+
+  // The browser session and Expo Router can both receive the same one-time code.
+  if (lastExchange?.code !== code) {
+    lastExchange = { code, request: supabase.auth.exchangeCodeForSession(code) };
+  }
+
+  const { error } = await lastExchange.request;
+  if (error) {
+    throw error;
+  }
 }

@@ -24,7 +24,12 @@ Stovyklos veiklų kalendoriaus programėlė (iOS + Android), sukurta su Expo (Re
 2. SQL Editor'e paleisk `supabase/migrations/0001_init.sql` turinį
 3. `Authentication > Providers > Google` — įjunk Google OAuth (reikia Google Cloud OAuth client, `Authorized redirect URI`: `https://<projektas>.supabase.co/auth/v1/callback`)
 4. Nukopijuok `.env.example` į `.env` ir įrašyk `EXPO_PUBLIC_SUPABASE_URL` bei `EXPO_PUBLIC_SUPABASE_ANON_KEY`
-5. `Authentication > URL Configuration > Redirect URLs` — pridėk `stovykla://**`
+5. `Authentication > URL Configuration > Redirect URLs` — pridėk `stovykla://auth/callback` programėlės kūrimo ir diegimo versijoms.
+
+## Prisijungimo testavimas telefone
+
+- „Expo Go“ testuok su el. paštu ir slaptažodžiu. Jei reikia patvirtinti el. paštą, prie „Supabase“ `Redirect URLs` pridėk tikslų „Expo Go“ adresą su `/--/auth/callback` gale, pvz. `exp://192.168.1.25:8081/--/auth/callback`. Adresą iki `/--/` rodo `npx expo start`. Pridėjęs adresą, išsiųsk naują patvirtinimo laišką programėlėje.
+- „Google“ prisijungimą telefone testuok su programėlės kūrimo versija (development build). Ji atveria `stovykla://auth/callback` įdiegtoje programėlėje.
 
 ## Komandos
 

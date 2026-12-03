@@ -1,8 +1,10 @@
 import { useState } from 'react';
+import { isRunningInExpoGo } from 'expo';
 import * as WebBrowser from 'expo-web-browser';
 import { Redirect } from 'expo-router';
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -10,19 +12,21 @@ import {
   View,
 } from 'react-native';
 
-import { getAuthRedirectUrl } from '@/lib/redirect';
+import { completeAuthRedirect, getAuthRedirectUrl } from '@/lib/redirect';
 import { supabase } from '@/lib/supabase';
 import { useSession } from '@/providers/session-provider';
 
-WebBrowser.maybeCompleteAuthSession();
+const isExpoGo = isRunningInExpoGo();
+const confirmationNotice = 'Patikrinkite el. paštą. Patvirtinę adresą grįžkite čia ir prisijunkite.';
 
 export default function LoginScreen() {
   const { session, loading: sessionLoading } = useSession();
   const [signingIn, setSigningIn] = useState(false);
-  const [emailAuth, setEmailAuth] = useState(false);
+  const [emailAuth, setEmailAuth] = useState(isExpoGo);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   if (sessionLoading) {
     return (
@@ -36,56 +40,85 @@ export default function LoginScreen() {
     return <Redirect href="/camp" />;
   }
 
-  const runAuth = async (action: () => Promise<{ error: { message: string } | null }>) => {
+  const runAuth = async (action: () => Promise<void>) => {
     setError(null);
+    setNotice(null);
     setSigningIn(true);
-    const { error: authError } = await action();
-    setSigningIn(false);
-    if (authError) {
-      setError(authError.message);
+    try {
+      await action();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Nepavyko prisijungti');
+    } finally {
+      setSigningIn(false);
     }
   };
 
-  const signInWithGoogle = async () => {
-    setError(null);
-    setSigningIn(true);
-    try {
+  const signInWithGoogle = () =>
+    runAuth(async () => {
       const redirectTo = getAuthRedirectUrl();
-      console.log('[login] redirect URL:', redirectTo);
-      const { data, error: oauthError } = await supabase.auth.signInWithOAuth({
+      const { data, error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
-        options: { skipBrowserRedirect: true, redirectTo },
+        options: { skipBrowserRedirect: Platform.OS !== 'web', redirectTo },
       });
-      if (oauthError) {
-        throw oauthError;
+      if (error) {
+        throw error;
+      }
+      if (Platform.OS === 'web') {
+        return;
       }
       if (!data.url) {
         throw new Error('Nepavyko gauti prisijungimo nuorodos');
       }
 
       const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
-      console.log('[login] auth session result:', JSON.stringify(result));
-      if (result.type === 'success' && 'url' in result && result.url) {
-        const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(
-          result.url
-        );
-        if (exchangeError) {
-          throw exchangeError;
-        }
-      } else if (result.type !== 'locked') {
-        setSigningIn(false);
+      if (result.type === 'success' && 'url' in result) {
+        const { searchParams, hash } = new URL(result.url);
+        const fragment = new URLSearchParams(hash.slice(1));
+        const callbackError =
+          searchParams.get('error_description') ?? fragment.get('error_description') ??
+          searchParams.get('error') ?? fragment.get('error');
+        await completeAuthRedirect(searchParams.get('code'), callbackError);
       }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Nepavyko prisijungti');
-      setSigningIn(false);
-    }
-  };
+    });
 
   const signInWithEmail = () =>
-    runAuth(() => supabase.auth.signInWithPassword({ email, password }));
+    runAuth(async () => {
+      const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+      if (error?.code === 'email_not_confirmed') {
+        throw new Error('Pirmiausia patvirtinkite el. paštą. Jei reikia, išsiųskite naują laišką.');
+      }
+      if (error) {
+        throw error;
+      }
+    });
 
   const signUpWithEmail = () =>
-    runAuth(() => supabase.auth.signUp({ email, password }));
+    runAuth(async () => {
+      const { data, error } = await supabase.auth.signUp({
+        email: email.trim(),
+        password,
+        options: { emailRedirectTo: getAuthRedirectUrl() },
+      });
+      if (error) {
+        throw error;
+      }
+      if (!data.session) {
+        setNotice(confirmationNotice);
+      }
+    });
+
+  const resendConfirmation = () =>
+    runAuth(async () => {
+      const { error } = await supabase.auth.resend({
+        type: 'signup',
+        email: email.trim(),
+        options: { emailRedirectTo: getAuthRedirectUrl() },
+      });
+      if (error) {
+        throw error;
+      }
+      setNotice(confirmationNotice);
+    });
 
   return (
     <View style={styles.container}>
@@ -93,17 +126,19 @@ export default function LoginScreen() {
       <Text style={styles.title}>StovyklaLAA</Text>
       <Text style={styles.subtitle}>Stovyklos veiklų kalendorius</Text>
 
-      <Pressable
-        style={[styles.button, signingIn && styles.buttonDisabled]}
-        onPress={signInWithGoogle}
-        disabled={signingIn}
-      >
-        {signingIn ? (
-          <ActivityIndicator color="#ffffff" />
-        ) : (
+      {isExpoGo ? (
+        <Text style={styles.notice}>
+          „Expo Go“ prisijunkite el. paštu. „Google“ prisijungimui reikia programėlės kūrimo versijos.
+        </Text>
+      ) : (
+        <Pressable
+          style={[styles.button, signingIn && styles.buttonDisabled]}
+          onPress={signInWithGoogle}
+          disabled={signingIn}
+        >
           <Text style={styles.buttonText}>Prisijungti su Google</Text>
-        )}
-      </Pressable>
+        </Pressable>
+      )}
 
       {!emailAuth ? (
         <Pressable style={styles.linkButton} onPress={() => setEmailAuth(true)}>
@@ -134,21 +169,30 @@ export default function LoginScreen() {
             <Pressable
               style={[styles.smallButton, styles.button, { flex: 1 }]}
               onPress={signInWithEmail}
-              disabled={signingIn || !email || !password}
+              disabled={signingIn || !email.trim() || !password}
             >
               <Text style={styles.buttonText}>Prisijungti</Text>
             </Pressable>
             <Pressable
               style={[styles.smallButton, styles.secondaryButton, { flex: 1 }]}
               onPress={signUpWithEmail}
-              disabled={signingIn || !email || !password}
+              disabled={signingIn || !email.trim() || !password}
             >
               <Text style={styles.secondaryButtonText}>Sukurti paskyrą</Text>
             </Pressable>
           </View>
+          <Pressable
+            style={[styles.resendButton, (signingIn || !email.trim()) && styles.buttonDisabled]}
+            onPress={resendConfirmation}
+            disabled={signingIn || !email.trim()}
+          >
+            <Text style={styles.linkText}>Siųsti patvirtinimo laišką dar kartą</Text>
+          </Pressable>
         </View>
       )}
 
+      {signingIn ? <ActivityIndicator color="#2f6f4f" /> : null}
+      {notice ? <Text style={styles.notice}>{notice}</Text> : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}
     </View>
   );
@@ -210,6 +254,16 @@ const styles = StyleSheet.create({
     color: '#2f6f4f',
     fontSize: 14,
     textDecorationLine: 'underline',
+  },
+  resendButton: {
+    alignSelf: 'center',
+    paddingVertical: 8,
+  },
+  notice: {
+    color: '#4b5563',
+    marginTop: 12,
+    textAlign: 'center',
+    maxWidth: 320,
   },
   emailForm: {
     marginTop: 20,
