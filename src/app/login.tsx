@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { isRunningInExpoGo } from 'expo';
+import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { Redirect } from 'expo-router';
 import {
@@ -17,7 +18,9 @@ import { prepareNativePkce } from '@/lib/native-pkce';
 import { supabase } from '@/lib/supabase';
 import { useSession } from '@/providers/session-provider';
 
-const googleNeedsDevelopmentBuild = isRunningInExpoGo() && Platform.OS !== 'android';
+const isExpoGo = isRunningInExpoGo();
+const useExternalGoogleBrowser = isExpoGo && Platform.OS === 'android';
+const googleNeedsDevelopmentBuild = isExpoGo && !useExternalGoogleBrowser;
 const confirmationNotice = 'Patikrinkite el. paštą. Patvirtinę adresą grįžkite čia ir prisijunkite.';
 
 export default function LoginScreen() {
@@ -64,7 +67,11 @@ export default function LoginScreen() {
       const redirectTo = getAuthRedirectUrl();
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
-        options: { skipBrowserRedirect: isNative, redirectTo },
+        options: {
+          skipBrowserRedirect: isNative,
+          redirectTo,
+          queryParams: useExternalGoogleBrowser ? { prompt: 'select_account' } : undefined,
+        },
       });
       if (error) {
         throw error;
@@ -77,6 +84,12 @@ export default function LoginScreen() {
       }
       if (new URL(data.url).searchParams.get('code_challenge_method') !== 's256') {
         throw new Error('Nepavyko paruošti saugaus „Google“ prisijungimo. Atnaujinkite programėlę.');
+      }
+
+      if (useExternalGoogleBrowser) {
+        await Linking.openURL(data.url);
+        setNotice('Naršyklėje pasirinkite „Google“ paskyrą ir leiskite atverti „Expo Go“.');
+        return;
       }
 
       const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
