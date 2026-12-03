@@ -7,6 +7,7 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 
@@ -18,6 +19,9 @@ WebBrowser.maybeCompleteAuthSession();
 export default function LoginScreen() {
   const { session, loading: sessionLoading } = useSession();
   const [signingIn, setSigningIn] = useState(false);
+  const [emailAuth, setEmailAuth] = useState(false);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   if (sessionLoading) {
@@ -31,6 +35,16 @@ export default function LoginScreen() {
   if (session) {
     return <Redirect href="/camp" />;
   }
+
+  const runAuth = async (action: () => Promise<{ error: { message: string } | null }>) => {
+    setError(null);
+    setSigningIn(true);
+    const { error: authError } = await action();
+    setSigningIn(false);
+    if (authError) {
+      setError(authError.message);
+    }
+  };
 
   const signInWithGoogle = async () => {
     setError(null);
@@ -67,6 +81,12 @@ export default function LoginScreen() {
     }
   };
 
+  const signInWithEmail = () =>
+    runAuth(() => supabase.auth.signInWithPassword({ email, password }));
+
+  const signUpWithEmail = () =>
+    runAuth(() => supabase.auth.signUp({ email, password }));
+
   return (
     <View style={styles.container}>
       <Text style={styles.emoji}>⛺</Text>
@@ -84,6 +104,50 @@ export default function LoginScreen() {
           <Text style={styles.buttonText}>Prisijungti su Google</Text>
         )}
       </Pressable>
+
+      {!emailAuth ? (
+        <Pressable style={styles.linkButton} onPress={() => setEmailAuth(true)}>
+          <Text style={styles.linkText}>arba prisijungti el. paštu</Text>
+        </Pressable>
+      ) : (
+        <View style={styles.emailForm}>
+          <TextInput
+            style={styles.input}
+            value={email}
+            onChangeText={setEmail}
+            placeholder="El. paštas"
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="email-address"
+            placeholderTextColor="#9ca3af"
+          />
+          <TextInput
+            style={styles.input}
+            value={password}
+            onChangeText={setPassword}
+            placeholder="Slaptažodis (min. 6 simboliai)"
+            secureTextEntry
+            autoCapitalize="none"
+            placeholderTextColor="#9ca3af"
+          />
+          <View style={styles.emailButtons}>
+            <Pressable
+              style={[styles.smallButton, styles.button, { flex: 1 }]}
+              onPress={signInWithEmail}
+              disabled={signingIn || !email || !password}
+            >
+              <Text style={styles.buttonText}>Prisijungti</Text>
+            </Pressable>
+            <Pressable
+              style={[styles.smallButton, styles.secondaryButton, { flex: 1 }]}
+              onPress={signUpWithEmail}
+              disabled={signingIn || !email || !password}
+            >
+              <Text style={styles.secondaryButtonText}>Sukurti paskyrą</Text>
+            </Pressable>
+          </View>
+        </View>
+      )}
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
     </View>
@@ -128,6 +192,49 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontSize: 16,
     fontWeight: '600',
+  },
+  secondaryButton: {
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#2f6f4f',
+  },
+  secondaryButtonText: {
+    color: '#2f6f4f',
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  linkButton: {
+    marginTop: 20,
+  },
+  linkText: {
+    color: '#2f6f4f',
+    fontSize: 14,
+    textDecorationLine: 'underline',
+  },
+  emailForm: {
+    marginTop: 20,
+    width: '100%',
+    maxWidth: 320,
+    gap: 10,
+  },
+  input: {
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#d1d5db',
+    borderRadius: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    fontSize: 16,
+    color: '#1c1c1e',
+  },
+  emailButtons: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  smallButton: {
+    minWidth: 0,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
   },
   error: {
     color: '#c0392b',
