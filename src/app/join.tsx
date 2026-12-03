@@ -88,7 +88,7 @@ export default function JoinScreen() {
 
         <Pressable
           style={styles.signOut}
-          onPress={() => supabase.auth.signOut()}
+          onPress={() => supabase.auth.signOut({ scope: 'local' })}
         >
           <Text style={styles.signOutText}>Atsijungti</Text>
         </Pressable>

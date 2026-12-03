@@ -13,16 +13,17 @@ import {
 } from 'react-native';
 
 import { completeAuthRedirect, getAuthRedirectUrl } from '@/lib/redirect';
+import { prepareNativePkce } from '@/lib/native-pkce';
 import { supabase } from '@/lib/supabase';
 import { useSession } from '@/providers/session-provider';
 
-const isExpoGo = isRunningInExpoGo();
+const googleNeedsDevelopmentBuild = isRunningInExpoGo() && Platform.OS !== 'android';
 const confirmationNotice = 'Patikrinkite el. paštą. Patvirtinę adresą grįžkite čia ir prisijunkite.';
 
 export default function LoginScreen() {
   const { session, loading: sessionLoading } = useSession();
   const [signingIn, setSigningIn] = useState(false);
-  const [emailAuth, setEmailAuth] = useState(isExpoGo);
+  const [emailAuth, setEmailAuth] = useState(googleNeedsDevelopmentBuild);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -55,19 +56,27 @@ export default function LoginScreen() {
 
   const signInWithGoogle = () =>
     runAuth(async () => {
+      const isNative = Platform.OS !== 'web';
+      if (isNative) {
+        prepareNativePkce();
+      }
+
       const redirectTo = getAuthRedirectUrl();
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
-        options: { skipBrowserRedirect: Platform.OS !== 'web', redirectTo },
+        options: { skipBrowserRedirect: isNative, redirectTo },
       });
       if (error) {
         throw error;
       }
-      if (Platform.OS === 'web') {
+      if (!isNative) {
         return;
       }
       if (!data.url) {
         throw new Error('Nepavyko gauti prisijungimo nuorodos');
+      }
+      if (new URL(data.url).searchParams.get('code_challenge_method') !== 's256') {
+        throw new Error('Nepavyko paruošti saugaus „Google“ prisijungimo. Atnaujinkite programėlę.');
       }
 
       const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
@@ -126,9 +135,9 @@ export default function LoginScreen() {
       <Text style={styles.title}>StovyklaLAA</Text>
       <Text style={styles.subtitle}>Stovyklos veiklų kalendorius</Text>
 
-      {isExpoGo ? (
+      {googleNeedsDevelopmentBuild ? (
         <Text style={styles.notice}>
-          „Expo Go“ prisijunkite el. paštu. „Google“ prisijungimui reikia programėlės kūrimo versijos.
+          „Google“ prisijungimui „iPhone“ reikia programėlės kūrimo versijos.
         </Text>
       ) : (
         <Pressable

@@ -24,6 +24,8 @@ export default function CampScreen() {
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState<string | null>(null);
 
   const days = camp ? campDays(camp.starts_on, camp.ends_on) : [];
 
@@ -82,6 +84,21 @@ export default function CampScreen() {
     ? activities.filter((a) => toDayKey(a.starts_at) === selectedDay)
     : [];
 
+  const signOut = async () => {
+    setSigningOut(true);
+    setSignOutError(null);
+    try {
+      const { error } = await supabase.auth.signOut({ scope: 'local' });
+      if (error) {
+        throw error;
+      }
+    } catch {
+      setSignOutError('Nepavyko atsijungti. Bandykite dar kartą.');
+    } finally {
+      setSigningOut(false);
+    }
+  };
+
   return (
     <SafeAreaView style={styles.safe}>
       <View style={styles.header}>
@@ -93,7 +110,13 @@ export default function CampScreen() {
             </View>
           ) : null}
         </View>
-        <Text style={styles.inviteCode}>Pakvietimo kodas: {camp.invite_code}</Text>
+        <View style={styles.headerTop}>
+          <Text style={styles.inviteCode}>Pakvietimo kodas: {camp.invite_code}</Text>
+          <Pressable onPress={signOut} disabled={signingOut} hitSlop={8}>
+            <Text style={styles.signOut}>{signingOut ? 'Atsijungiama…' : 'Atsijungti'}</Text>
+          </Pressable>
+        </View>
+        {signOutError ? <Text style={styles.error}>{signOutError}</Text> : null}
       </View>
 
       <View>
@@ -199,8 +222,18 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   inviteCode: {
+    flex: 1,
     fontSize: 12,
     color: '#6b7280',
+    marginTop: 4,
+  },
+  signOut: {
+    color: '#2f6f4f',
+    fontSize: 13,
+    textDecorationLine: 'underline',
+  },
+  error: {
+    color: '#c0392b',
     marginTop: 4,
   },
   dayBar: {

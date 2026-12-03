@@ -28,8 +28,8 @@ Stovyklos veiklų kalendoriaus programėlė (iOS + Android), sukurta su Expo (Re
 
 ## Prisijungimo testavimas telefone
 
-- „Expo Go“ testuok su el. paštu ir slaptažodžiu. Jei reikia patvirtinti el. paštą, prie „Supabase“ `Redirect URLs` pridėk tikslų „Expo Go“ adresą su `/--/auth/callback` gale, pvz. `exp://192.168.1.25:8081/--/auth/callback`. Adresą iki `/--/` rodo `npx expo start`. Pridėjęs adresą, išsiųsk naują patvirtinimo laišką programėlėje.
-- „Google“ prisijungimą telefone testuok su programėlės kūrimo versija (development build). Ji atveria `stovykla://auth/callback` įdiegtoje programėlėje.
+- Vietiniame „Android“ teste su „Expo Go“ „Google“ gali grąžinti į `exp://` nuorodą, kai konkretus projekto grįžimo adresas leidžiamas „Supabase“ `Redirect URLs`. Pvz. `exp://192.168.1.25:8081/--/auth/callback`. Adresą iki `/--/` rodo `npx expo start`. El. pašto patvirtinimo nuoroda „Expo Go“ naudoja tą patį adresą.
+- „iPhone“ ir stabiliam „Google“ testavimui naudok programėlės kūrimo versiją (development build). Ji atveria `stovykla://auth/callback` įdiegtoje programėlėje.
 
 ## Komandos
 
