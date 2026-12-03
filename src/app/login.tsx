@@ -1,6 +1,4 @@
 import { useState } from 'react';
-import Constants from 'expo-constants';
-import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { Redirect } from 'expo-router';
 import {
@@ -12,6 +10,7 @@ import {
   View,
 } from 'react-native';
 
+import { getAuthRedirectUrl } from '@/lib/redirect';
 import { supabase } from '@/lib/supabase';
 import { useSession } from '@/providers/session-provider';
 
@@ -47,18 +46,11 @@ export default function LoginScreen() {
     }
   };
 
-  const getRedirectUrl = () => {
-    if (Constants.appOwnership === 'expo' && Constants.expoConfig?.hostUri) {
-      return `exp://${Constants.expoConfig.hostUri}/--/auth/callback`;
-    }
-    return Linking.createURL('/auth/callback');
-  };
-
   const signInWithGoogle = async () => {
     setError(null);
     setSigningIn(true);
     try {
-      const redirectTo = getRedirectUrl();
+      const redirectTo = getAuthRedirectUrl();
       console.log('[login] redirect URL:', redirectTo);
       const { data, error: oauthError } = await supabase.auth.signInWithOAuth({
         provider: 'google',
