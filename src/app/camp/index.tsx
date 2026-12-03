@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import {
   FlatList,
   Pressable,
@@ -75,7 +75,7 @@ export default function CampScreen() {
   );
 
   if (!camp) {
-    return null;
+    return <Redirect href="/" />;
   }
 
   const dayActivities = selectedDay

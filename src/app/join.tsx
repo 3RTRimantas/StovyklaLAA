@@ -14,7 +14,7 @@ import { supabase } from '@/lib/supabase';
 import { useSession } from '@/providers/session-provider';
 
 export default function JoinScreen() {
-  const { session, camp, loading: sessionLoading } = useSession();
+  const { session, camp, loading: sessionLoading, refreshMembership } = useSession();
   const [code, setCode] = useState('');
   const [joining, setJoining] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -34,16 +34,22 @@ export default function JoinScreen() {
     }
     setError(null);
     setJoining(true);
-    const { error: rpcError } = await supabase.rpc('join_camp', {
-      p_invite_code: trimmed,
-    });
-    setJoining(false);
-    if (rpcError) {
-      setError(
-        rpcError.message.includes('nerastas')
-          ? 'Toks pakvietimo kodas nerastas'
-          : rpcError.message
-      );
+    try {
+      const { error: rpcError } = await supabase.rpc('join_camp', {
+        p_invite_code: trimmed,
+      });
+      if (rpcError) {
+        throw new Error(
+          rpcError.message.includes('nerastas') ? 'Toks pakvietimo kodas nerastas' : rpcError.message
+        );
+      }
+      if (!(await refreshMembership())) {
+        throw new Error('Nepavyko įkelti stovyklos. Bandykite dar kartą.');
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Nepavyko prisijungti prie stovyklos.');
+    } finally {
+      setJoining(false);
     }
   };
 

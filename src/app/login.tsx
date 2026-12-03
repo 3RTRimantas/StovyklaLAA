@@ -37,7 +37,7 @@ export default function LoginScreen() {
   }
 
   if (session) {
-    return <Redirect href="/camp" />;
+    return <Redirect href="/" />;
   }
 
   const runAuth = async (action: () => Promise<void>) => {
