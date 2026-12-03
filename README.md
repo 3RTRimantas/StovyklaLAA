@@ -28,8 +28,9 @@ Stovyklos veiklų kalendoriaus programėlė (iOS + Android), sukurta su Expo (Re
 
 ## Prisijungimo testavimas telefone
 
-- Vietiniame „Android“ teste su „Expo Go“ „Google“ gali grąžinti į `exp://` nuorodą, kai konkretus projekto grįžimo adresas leidžiamas „Supabase“ `Redirect URLs`. Pvz. `exp://192.168.1.25:8081/--/auth/callback`. Adresą iki `/--/` rodo `npx expo start`. El. pašto patvirtinimo nuoroda „Expo Go“ naudoja tą patį adresą.
+- Vietiniame „Android“ teste su „Expo Go“ naudok USB ryšį ir `adb reverse tcp:8082 tcp:8082`, jei „Expo“ serveris veikia per 8082 prievadą. Programėlę atverk per `exp://127.0.0.1:8082`. „Supabase“ priima grįžimo adresą `exp://127.0.0.1:8082/--/auth/callback`, o grįžimą tiesiai į vietinio tinklo IP, pvz. `exp://192.168.1.25:8082`, atmeta.
 - „iPhone“ ir stabiliam „Google“ testavimui naudok programėlės kūrimo versiją (development build). Ji atveria `stovykla://auth/callback` įdiegtoje programėlėje.
+- Kompiuteryje testuok su `npx expo start --web --localhost --port 3000` ir naršyklėje atverk `http://127.0.0.1:3000`.
 
 ## Komandos
 

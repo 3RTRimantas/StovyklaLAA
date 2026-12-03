@@ -13,7 +13,7 @@ import {
   View,
 } from 'react-native';
 
-import { completeAuthRedirect, getAuthRedirectUrl } from '@/lib/redirect';
+import { canUseExpoGoOAuthRedirect, completeAuthRedirect, getAuthRedirectUrl } from '@/lib/redirect';
 import { prepareNativePkce } from '@/lib/native-pkce';
 import { supabase } from '@/lib/supabase';
 import { useSession } from '@/providers/session-provider';
@@ -59,12 +59,18 @@ export default function LoginScreen() {
 
   const signInWithGoogle = () =>
     runAuth(async () => {
+      const redirectTo = getAuthRedirectUrl();
+      if (useExternalGoogleBrowser && !canUseExpoGoOAuthRedirect(redirectTo)) {
+        throw new Error(
+          '„Supabase“ nepriima šio vietinio tinklo adreso. „Google“ prisijungimui naudokite „Expo Go“ per USB arba programėlės kūrimo versiją.',
+        );
+      }
+
       const isNative = Platform.OS !== 'web';
       if (isNative) {
         prepareNativePkce();
       }
 
-      const redirectTo = getAuthRedirectUrl();
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {

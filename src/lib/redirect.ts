@@ -6,6 +6,12 @@ export function getAuthRedirectUrl(): string {
   return Linking.createURL('auth/callback');
 }
 
+export function canUseExpoGoOAuthRedirect(url: string): boolean {
+  const { hostname } = new URL(url);
+  const isLiteralIp = /^[0-9.]+$/.test(hostname) || hostname.startsWith('[');
+  return !isLiteralIp || hostname.startsWith('127.') || hostname === '[::1]';
+}
+
 let lastExchange: {
   code: string;
   request: ReturnType<typeof supabase.auth.exchangeCodeForSession>;
