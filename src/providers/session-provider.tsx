@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
@@ -5,25 +6,40 @@ import type { Session } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 import type { Camp, CampRole } from '@/lib/types';
 
+interface Membership {
+  camp: Camp;
+  role: CampRole;
+}
+
 interface SessionState {
   session: Session | null;
   camp: Camp | null;
+  memberships: Membership[];
   role: CampRole | null;
   loading: boolean;
+  membershipError: string | null;
 }
 
 interface SessionContextValue extends SessionState {
-  refreshMembership: () => Promise<Camp | null>;
+  canOrganize: boolean;
+  selectCamp: (id: string) => void;
+  refreshMembership: (preferredCampId?: string) => Promise<Camp | null>;
 }
 
 const initialState: SessionState = {
   session: null,
   camp: null,
+  memberships: [],
   role: null,
   loading: true,
+  membershipError: null,
 };
 
 const SessionContext = createContext<SessionContextValue | null>(null);
+
+function selectedCampKey(userId: string) {
+  return `stovyklalaa.selected-camp.${userId}`;
+}
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState(initialState);
@@ -32,30 +48,76 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     version: 0,
   });
 
-  const loadMembership = useCallback(async (session: Session | null) => {
+  const activeCamp = useRef<{ userId: string; campId: string } | null>(null);
+
+  const loadMembership = useCallback(async (session: Session | null, preferredCampId?: string) => {
     const request = membershipRequest.current;
     const version = ++request.version;
     if (!session) {
+      activeCamp.current = null;
       setState({ ...initialState, loading: false });
       return { camp: null, error: null };
     }
 
+    const userId = session.user.id;
     const { data, error } = await supabase
       .from('camp_members')
       .select('role, camp:camps!inner(id, name, starts_on, ends_on, invite_code, created_by)')
-      .eq('user_id', session.user.id)
-      .maybeSingle();
+      .eq('user_id', userId)
+      .order('joined_at')
+      .order('camp_id');
 
-    const relatedCamp = data?.camp;
-    const camp = (Array.isArray(relatedCamp) ? relatedCamp[0] : relatedCamp) ?? null;
-    if (version === request.version) {
-      setState({ session, camp, role: camp ? data?.role ?? null : null, loading: false });
+    if (error) {
+      if (version === request.version) {
+        setState((current) => ({
+          ...(current.session?.user.id === userId ? current : initialState),
+          session,
+          loading: false,
+          membershipError: 'Nepavyko įkelti stovyklų. Bandykite dar kartą.',
+        }));
+      }
+      return { camp: null, error };
     }
-    return { camp, error };
+
+    const memberships: Membership[] = [];
+    for (const row of data ?? []) {
+      const camp = (Array.isArray(row.camp) ? row.camp[0] : row.camp) ?? null;
+      if (camp && (row.role === 'participant' || row.role === 'organizer')) {
+        memberships.push({ camp, role: row.role });
+      }
+    }
+    const storedId = activeCamp.current?.userId === userId
+      ? activeCamp.current.campId
+      : await AsyncStorage.getItem(selectedCampKey(userId)).catch(() => null);
+    if (version !== request.version) return { camp: null, error: null };
+    const selected = memberships.find(({ camp }) => camp.id === (preferredCampId ?? storedId))
+      ?? memberships[0];
+    if (selected) {
+      activeCamp.current = { userId, campId: selected.camp.id };
+      void AsyncStorage.setItem(selectedCampKey(userId), selected.camp.id).catch(() => {});
+    }
+    setState({
+      session,
+      memberships,
+      camp: selected?.camp ?? null,
+      role: selected?.role ?? null,
+      loading: false,
+      membershipError: null,
+    });
+    return { camp: selected?.camp ?? null, error: null };
   }, []);
 
-  const refreshMembership = useCallback(async () => {
-    const { camp, error } = await loadMembership(membershipRequest.current.session);
+  const selectCamp = useCallback((id: string) => {
+    const selected = state.memberships.find(({ camp }) => camp.id === id);
+    const userId = state.session?.user.id;
+    if (!selected || !userId || membershipRequest.current.session?.user.id !== userId) return;
+    activeCamp.current = { userId, campId: id };
+    setState((current) => ({ ...current, ...selected }));
+    void AsyncStorage.setItem(selectedCampKey(userId), id).catch(() => {});
+  }, [state.memberships, state.session]);
+
+  const refreshMembership = useCallback(async (preferredCampId?: string) => {
+    const { camp, error } = await loadMembership(membershipRequest.current.session, preferredCampId);
     if (error) {
       throw error;
     }
@@ -83,7 +145,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     };
   }, [loadMembership]);
 
-  const value = useMemo(() => ({ ...state, refreshMembership }), [state, refreshMembership]);
+  const value = useMemo(() => ({
+    ...state,
+    canOrganize: state.memberships.some(({ role }) => role === 'organizer'),
+    selectCamp,
+    refreshMembership,
+  }), [state, selectCamp, refreshMembership]);
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 

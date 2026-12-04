@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import {
   FlatList,
+  Image,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -11,15 +12,23 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { resolveActivityPhotos } from '@/lib/activity-photos';
 import { campDays, formatDayLabel, formatDayShort, formatTimeRange, toDayKey } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
 import type { Activity, Participation } from '@/lib/types';
 import { useSession } from '@/providers/session-provider';
 
 export default function CampScreen() {
+  const { session, camp } = useSession();
+  if (!camp || !session) return <Redirect href="/" />;
+  return <CampCalendar key={`${session.user.id}:${camp.id}`} />;
+}
+
+function CampCalendar() {
   const { session, camp, role } = useSession();
   const router = useRouter();
   const [activities, setActivities] = useState<Activity[]>([]);
+  const [images, setImages] = useState(new Map<string, string>());
   const [goingIds, setGoingIds] = useState<Set<string>>(new Set());
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -47,6 +56,7 @@ export default function CampScreen() {
 
     const list = (activitiesData as Activity[]) ?? [];
     setActivities(list);
+    setImages(await resolveActivityPhotos(list.map(({ image_url }) => image_url)));
     setGoingIds(
       new Set(
         ((participationData ?? []) as Pick<Participation, 'activity_id'>[]).map(
@@ -116,6 +126,16 @@ export default function CampScreen() {
             <Text style={styles.signOut}>{signingOut ? 'Atsijungiama…' : 'Atsijungti'}</Text>
           </Pressable>
         </View>
+        <View style={styles.headerActions}>
+          <Pressable accessibilityRole="button" onPress={() => router.push('/camps')} style={styles.headerAction}>
+            <Text style={styles.headerActionText}>Mano stovyklos</Text>
+          </Pressable>
+          {role === 'organizer' && (
+            <Pressable accessibilityRole="button" onPress={() => router.push('/organizer')} style={styles.headerAction}>
+              <Text style={styles.headerActionText}>Organizatoriaus sritis</Text>
+            </Pressable>
+          )}
+        </View>
         {signOutError ? <Text style={styles.error}>{signOutError}</Text> : null}
       </View>
 
@@ -144,9 +164,20 @@ export default function CampScreen() {
         </ScrollView>
       </View>
 
-      {selectedDay ? (
-        <Text style={styles.dayTitle}>{formatDayLabel(selectedDay)}</Text>
-      ) : null}
+      {selectedDay && (
+        <View style={styles.dayHeading}>
+          <Text style={styles.dayTitle}>{formatDayLabel(selectedDay)}</Text>
+          {role === 'organizer' && (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => router.push({ pathname: '/organizer/activity', params: { day: selectedDay } })}
+              style={styles.headerAction}
+            >
+              <Text style={styles.headerActionText}>Pridėti veiklą</Text>
+            </Pressable>
+          )}
+        </View>
+      )}
 
       {loading ? (
         <View style={styles.empty}>
@@ -169,18 +200,23 @@ export default function CampScreen() {
               style={styles.card}
               onPress={() => router.push(`/camp/activity/${item.id}`)}
             >
-              <View style={styles.cardTop}>
-                <Text style={styles.cardTime}>{formatTimeRange(item)}</Text>
-                {goingIds.has(item.id) ? (
-                  <View style={styles.goingBadge}>
-                    <Text style={styles.goingText}>Dalyvausiu</Text>
-                  </View>
+              {item.image_url && images.has(item.image_url) && (
+                <Image source={{ uri: images.get(item.image_url) }} style={styles.thumbnail} />
+              )}
+              <View style={styles.cardContent}>
+                <View style={styles.cardTop}>
+                  <Text style={styles.cardTime}>{formatTimeRange(item)}</Text>
+                  {goingIds.has(item.id) ? (
+                    <View style={styles.goingBadge}>
+                      <Text style={styles.goingText}>Dalyvausiu</Text>
+                    </View>
+                  ) : null}
+                </View>
+                <Text style={styles.cardTitle}>{item.title}</Text>
+                {item.location ? (
+                  <Text style={styles.cardLocation}>📍 {item.location}</Text>
                 ) : null}
               </View>
-              <Text style={styles.cardTitle}>{item.title}</Text>
-              {item.location ? (
-                <Text style={styles.cardLocation}>📍 {item.location}</Text>
-              ) : null}
             </Pressable>
           )}
         />
@@ -203,6 +239,24 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 8,
+  },
+  headerAction: {
+    minHeight: 40,
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+    backgroundColor: '#e8f0ec',
+    borderRadius: 8,
+  },
+  headerActionText: {
+    color: '#215338',
+    fontSize: 13,
+    fontWeight: '600',
   },
   campName: {
     fontSize: 22,
@@ -265,9 +319,16 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: '600',
     color: '#1c1c1e',
-    paddingHorizontal: 16,
     paddingVertical: 8,
     textTransform: 'capitalize',
+    flexShrink: 1,
+  },
+  dayHeading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    gap: 8,
   },
   list: {
     paddingHorizontal: 16,
@@ -278,7 +339,19 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
     borderRadius: 14,
     padding: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  cardContent: {
+    flex: 1,
     gap: 4,
+  },
+  thumbnail: {
+    width: 58,
+    height: 58,
+    borderRadius: 8,
+    backgroundColor: '#e5e7eb',
   },
   cardTop: {
     flexDirection: 'row',

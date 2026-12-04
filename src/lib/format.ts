@@ -1,10 +1,25 @@
+import { tz } from '@date-fns/tz';
 import { format, isSameDay, parseISO } from 'date-fns';
 import { lt } from 'date-fns/locale';
 
 import type { Activity } from './types';
 
+const inCampTime = tz('Europe/Vilnius');
+
 export function toDayKey(iso: string): string {
-  return format(parseISO(iso), 'yyyy-MM-dd');
+  return /^\d{4}-\d{2}-\d{2}$/.test(iso)
+    ? iso
+    : format(parseISO(iso), 'yyyy-MM-dd', { in: inCampTime });
+}
+
+export function toTimeInput(iso: string): string {
+  return format(parseISO(iso), 'HH:mm', { in: inCampTime });
+}
+
+export function isCampDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith('0000')) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
 export function groupByDay(activities: Activity[]): Map<string, Activity[]> {
@@ -42,13 +57,13 @@ export function formatDayShort(dayKey: string): string {
 
 export function formatTimeRange(activity: Activity): string {
   const start = parseISO(activity.starts_at);
-  const from = format(start, 'HH:mm');
+  const from = toTimeInput(activity.starts_at);
   if (!activity.ends_at) {
     return from;
   }
   const end = parseISO(activity.ends_at);
-  if (isSameDay(start, end)) {
-    return `${from}–${format(end, 'HH:mm')}`;
+  if (isSameDay(start, end, { in: inCampTime })) {
+    return `${from}–${toTimeInput(activity.ends_at)}`;
   }
-  return `${from}–${format(end, 'HH:mm, MMM d', { locale: lt })}`;
+  return `${from}–${format(end, 'HH:mm, MMM d', { locale: lt, in: inCampTime })}`;
 }

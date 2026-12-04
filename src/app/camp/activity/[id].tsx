@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import {
   ActivityIndicator,
   Image,
@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { resolveActivityPhotos } from '@/lib/activity-photos';
 import { formatTimeRange } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
 import type { Activity, Participation, ParticipationStatus } from '@/lib/types';
@@ -19,9 +20,10 @@ import { useSession } from '@/providers/session-provider';
 export default function ActivityDetailScreen() {
   const router = useRouter();
   const { id: activityId } = useLocalSearchParams<{ id: string }>();
-  const { session } = useSession();
+  const { session, camp, role, loading: sessionLoading } = useSession();
 
   const [activity, setActivity] = useState<Activity | null>(null);
+  const [image, setImage] = useState<string>();
   const [participation, setParticipation] = useState<Participation | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -42,7 +44,10 @@ export default function ActivityDetailScreen() {
       .eq('user_id', session.user.id)
       .maybeSingle();
 
+    const photo = activityData?.image_url;
+    const images = await resolveActivityPhotos([photo ?? null]);
     setActivity((activityData as Activity) ?? null);
+    setImage(photo ? images.get(photo) : undefined);
     setParticipation((participationData as Participation) ?? null);
     setLoading(false);
   }, [activityId, session]);
@@ -53,7 +58,8 @@ export default function ActivityDetailScreen() {
     }, [load])
   );
 
-  if (loading) {
+  if (!sessionLoading && !session) return <Redirect href="/login" />;
+  if (loading || sessionLoading) {
     return (
       <View style={styles.center}>
         <ActivityIndicator size="large" color="#2f6f4f" />
@@ -116,11 +122,20 @@ export default function ActivityDetailScreen() {
         <Pressable onPress={() => router.back()} hitSlop={12}>
           <Text style={styles.back}>← Atgal</Text>
         </Pressable>
+        {role === 'organizer' && camp?.id === activity.camp_id && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push({ pathname: '/organizer/activity', params: { id: activity.id } })}
+            hitSlop={8}
+          >
+            <Text style={styles.back}>Redaguoti veiklą</Text>
+          </Pressable>
+        )}
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
-        {activity.image_url ? (
-          <Image source={{ uri: activity.image_url }} style={styles.image} />
+        {image ? (
+          <Image source={{ uri: image }} style={styles.image} />
         ) : null}
 
         <Text style={styles.time}>{formatTimeRange(activity)}</Text>
@@ -197,6 +212,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#f7f7f8',
   },
   navBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingVertical: 10,
   },
