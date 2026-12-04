@@ -31,6 +31,8 @@ Stovyklos veiklų kalendoriaus programėlė (iOS + Android), sukurta su Expo (Re
 - Vietiniame „Android“ teste su „Expo Go“ naudok USB ryšį ir `adb reverse tcp:8082 tcp:8082`, jei „Expo“ serveris veikia per 8082 prievadą. Programėlę atverk per `exp://127.0.0.1:8082`. „Supabase“ priima grįžimo adresą `exp://127.0.0.1:8082/--/auth/callback`, o grįžimą tiesiai į vietinio tinklo IP, pvz. `exp://192.168.1.25:8082`, atmeta.
 - „iPhone“ ir stabiliam „Google“ testavimui naudok programėlės kūrimo versiją (development build). Ji atveria `stovykla://auth/callback` įdiegtoje programėlėje.
 - Kompiuteryje testuok su `npx expo start --web --localhost --port 3000` ir naršyklėje atverk `http://127.0.0.1:3000`.
+- Diegiamą „Android“ testinį APK kurk su `npx eas-cli@latest build --platform android --profile preview`. „EAS“ aplinkoje `preview` nustatyk abu `EXPO_PUBLIC_SUPABASE_*` kintamuosius iš vietinio `.env`. APK turi JS paketą ir naudoja `stovykla://auth/callback`.
+- Jei saugykla naudoja SHA-256 ir „EAS“ praneša, kad `gitCommitHash` turi būti 40 simbolių, prieš kūrimo komandą projekto kataloge paleisk `$env:EAS_NO_VCS = '1'` („PowerShell“). Tuomet „EAS“ įkels projekto archyvą pagal `.gitignore`.
 
 ## Komandos
 
