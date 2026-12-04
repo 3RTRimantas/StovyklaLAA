@@ -56,3 +56,10 @@ npx expo-doctor       # konfigūracijos patikra
 
 - Push primenimai (vakare apie rytojaus veiklas + 30 min prieš veiklą)
 - Žinutės stovyklautojas ↔ organizatoriai
+
+### Žiniatinklio versija
+
+- Ta pati paskyra ir „Supabase“ duomenys telefone bei naršyklėje. Dalyviai naršyklėje gali priimti pakvietimą, peržiūrėti kalendorių, registruotis į veiklas, matyti savo veiklas, gauti priminimus ir susirašinėti su organizatoriais.
+- Organizatoriai naršyklėje gali valdyti stovyklas, veiklas, dalyvius, pakvietimus ir žinutes. Papildomi įrankiai kompiuteriui apima savaitės kalendorių, veiklų kopijavimą į kitas dienas, kelių veiklų redagavimą ir pakvietimų būsenų peržiūrą.
+- Dalyvių suvestinių filtravimas pagal stovyklą, datą ir veiklą. Bendrų skaičių bei vaikų amžiaus grupių suvestinių eksportas į CSV.
+- Pradžioje pritaikyti dalyvio ekranus naršyklei ir prijungti prisijungimą bei pakvietimus prie HTTPS adreso. Tada plėsti organizatoriaus įrankius. Abiejose versijose taikomos tos pačios stovyklos vaidmenų ir prieigos taisyklės.
