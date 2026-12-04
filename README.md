@@ -21,7 +21,7 @@ Stovyklos veiklų kalendoriaus programėlė (iOS + Android), sukurta su Expo (Re
 ## Aplinkos paruošimas
 
 1. Sukurk nemokamą projektą https://supabase.com
-2. SQL Editor'e paleisk `supabase/migrations/0001_init.sql` turinį
+2. Naujame projekte per „SQL Editor“ paleisk `supabase/migrations/0001_init.sql`, tada `supabase/migrations/0002_grant_camper_data_api_access.sql`. Veikiančiame projekte taikyk tik dar nepaleistas migracijas.
 3. `Authentication > Providers > Google` — įjunk Google OAuth (reikia Google Cloud OAuth client, `Authorized redirect URI`: `https://<projektas>.supabase.co/auth/v1/callback`)
 4. Nukopijuok `.env.example` į `.env` ir įrašyk `EXPO_PUBLIC_SUPABASE_URL` bei `EXPO_PUBLIC_SUPABASE_ANON_KEY`
 5. `Authentication > URL Configuration > Redirect URLs` — pridėk `stovykla://auth/callback` programėlės kūrimo ir diegimo versijoms.
