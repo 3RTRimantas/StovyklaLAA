@@ -1,4 +1,4 @@
-# StovyklaLAA
+# Lietaus vaikų renginiai
 
 Stovyklos veiklų kalendoriaus programėlė (iOS + Android), sukurta su Expo (React Native) ir Supabase.
 
@@ -8,8 +8,9 @@ Stovyklos veiklų kalendoriaus programėlė (iOS + Android), sukurta su Expo (Re
 - Prisijungimas prie stovyklos pagal pakvietimo kodą
 - Dienos kalendorius su veiklų sąrašu (laikas, pavadinimas, vieta)
 - Veiklos detalus peržiūros ekranas (aprašymas, nuotrauka)
-- Dalyvavimo žymėjimas: Dalyvausiu / Nedalyvausiu + asmenų skaičius
-- Vaidmenys: `participant` ir `organizer` (organizatoriaus režimas — kitame etape)
+- Dalyvavimo žymėjimas, suaugusiųjų ir vaikų skaičiai bei kiekvieno vaiko amžius
+- Organizatoriaus sritis: stovyklų kūrimas ir redagavimas, veiklų tvarkymas, privačios nuotraukos ir narių sąrašas
+- Asmeniniai pakvietimai el. paštu. Organizatoriai kviečia dalyvius, stovyklos kūrėjas gali kviesti ir organizatorius
 
 ## Struktūra
 
@@ -21,7 +22,7 @@ Stovyklos veiklų kalendoriaus programėlė (iOS + Android), sukurta su Expo (Re
 ## Aplinkos paruošimas
 
 1. Sukurk nemokamą projektą https://supabase.com
-2. Naujame projekte per „SQL Editor“ paleisk `supabase/migrations/0001_init.sql`, tada `supabase/migrations/0002_grant_camper_data_api_access.sql`. Veikiančiame projekte taikyk tik dar nepaleistas migracijas.
+2. Naujame projekte per „SQL Editor“ numerių eilės tvarka paleisk `supabase/migrations/` failus. Veikiančiame projekte taikyk tik dar nepaleistas migracijas.
 3. `Authentication > Providers > Google` — įjunk Google OAuth (reikia Google Cloud OAuth client, `Authorized redirect URI`: `https://<projektas>.supabase.co/auth/v1/callback`)
 4. Nukopijuok `.env.example` į `.env` ir įrašyk `EXPO_PUBLIC_SUPABASE_URL` bei `EXPO_PUBLIC_SUPABASE_ANON_KEY`
 5. `Authentication > URL Configuration > Redirect URLs` — pridėk `stovykla://auth/callback` programėlės kūrimo ir diegimo versijoms.
@@ -44,9 +45,21 @@ npx expo lint         # lint
 npx expo-doctor       # konfigūracijos patikra
 ```
 
-## Kitas etapai
+## Organizatoriaus sritis
 
-- Organizatoriaus režimas: veiklų kūrimas / redagavimas, stovyklos nustatymai
-- Pakvietimų siuntimas el. paštu
+- Kalendoriuje atverk „Organizatoriaus sritis“, o veiklos ekrane rinkis „Redaguoti veiklą“. Veiklų laikas nustatomas pagal `Europe/Vilnius`.
+- Veiklos „Dalyvių suvestinėje“ organizatoriai mato bendrą žmonių skaičių, suaugusiuosius ir vaikus pagal amžiaus grupes. „Registracijos“ rodo dalyvaujančių paskyrų el. paštus ir jų nurodytus skaičius. Ankstesnėse registracijose išsaugotas bendras žmonių skaičius rodomas kaip nepatikslintas.
+- Kitą stovyklą pasirink per „Mano stovyklos“. Naują stovyklą gali sukurti paskyra, kuri jau turi organizatoriaus vaidmenį.
+- Pakvietimą sukurk konkrečiam el. paštui ir išsiųsk jį per telefone atidarytą pašto programą. Pakvietimas galioja 7 dienas. Jei pašto programa neatveria nuorodos, gavėjas gali įklijuoti laiške pateiktą kodą į „Įvesti pakvietimo kodą“.
+
+## Kiti etapai
+
 - Push primenimai (vakare apie rytojaus veiklas + 30 min prieš veiklą)
 - Žinutės stovyklautojas ↔ organizatoriai
+
+### Žiniatinklio versija
+
+- Ta pati paskyra ir „Supabase“ duomenys telefone bei naršyklėje. Dalyviai naršyklėje gali priimti pakvietimą, peržiūrėti kalendorių, registruotis į veiklas, matyti savo veiklas, gauti priminimus ir susirašinėti su organizatoriais.
+- Organizatoriai naršyklėje gali valdyti stovyklas, veiklas, dalyvius, pakvietimus ir žinutes. Papildomi įrankiai kompiuteriui apima savaitės kalendorių, veiklų kopijavimą į kitas dienas, kelių veiklų redagavimą ir pakvietimų būsenų peržiūrą.
+- Dalyvių suvestinių filtravimas pagal stovyklą, datą ir veiklą. Bendrų skaičių bei vaikų amžiaus grupių suvestinių eksportas į CSV.
+- Pradžioje pritaikyti dalyvio ekranus naršyklei ir prijungti prisijungimą bei pakvietimus prie HTTPS adreso. Tada plėsti organizatoriaus įrankius. Abiejose versijose taikomos tos pačios stovyklos vaidmenų ir prieigos taisyklės.

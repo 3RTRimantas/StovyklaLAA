@@ -40,3 +40,27 @@ export interface Participation {
   status: ParticipationStatus;
   people_count: number;
 }
+
+export interface ActivityRegistration extends Pick<Participation, 'status' | 'people_count'> {
+  adult_count: number | null;
+  child_ages: number[] | null;
+}
+
+export interface ActivityAttendanceSummary {
+  registration_count: number;
+  total_people: number;
+  adult_count: number;
+  child_count: number;
+  children_0_6: number;
+  children_7_12: number;
+  children_13_17: number;
+  unspecified_people: number;
+}
+
+export interface ActivityRegistrationEntry {
+  user_id: string;
+  email: string | null;
+  people_count: number;
+  adult_count: number | null;
+  child_count: number | null;
+}

@@ -1,0 +1,111 @@
+import * as Linking from 'expo-linking';
+import { Redirect } from 'expo-router';
+import { useState } from 'react';
+import { ActivityIndicator, Pressable, Share, StyleSheet, Text, View } from 'react-native';
+
+import { CampAction, CampField, CampForm, CampMessage, campErrorMessage } from '@/components/camp-form';
+import { supabase } from '@/lib/supabase';
+import type { Camp, CampRole } from '@/lib/types';
+import { useSession } from '@/providers/session-provider';
+
+export default function InviteOrganizerScreen() {
+  const { camp, role, session, loading } = useSession();
+  if (loading) return <ActivityIndicator />;
+  if (role !== 'organizer' || !camp || !session) return <Redirect href="/" />;
+  return <InviteComposer key={camp.id} camp={camp} canInviteOrganizers={camp.created_by === session.user.id} />;
+}
+
+function InviteComposer({ camp, canInviteOrganizers }: { camp: Camp; canInviteOrganizers: boolean }) {
+  const [email, setEmail] = useState('');
+  const [role, setRole] = useState<CampRole>('participant');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [invitation, setInvitation] = useState<{ token: string; email: string; role: CampRole } | null>(null);
+
+  async function createInvite() {
+    const recipient = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) {
+      setError('Įveskite galiojantį el. pašto adresą.');
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      const { data: token, error } = await supabase.rpc('create_camp_invite', {
+        p_camp_id: camp.id, p_email: recipient, p_role: role,
+      });
+      if (error) throw error;
+      setInvitation({ token, email: recipient, role });
+    } catch (reason) {
+      setError(campErrorMessage(reason, 'Nepavyko sukurti pakvietimo.'));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const subject = `Pakvietimas į stovyklą „${camp.name}“`;
+  const body = invitation ? [
+    subject + '.',
+    invitation.role === 'organizer' ? 'Vaidmuo – organizatorius.' : 'Vaidmuo – dalyvis.',
+    `Prisijunk su ${invitation.email} ir atverk ${Linking.createURL('invite', { queryParams: { token: invitation.token } })}`,
+    `Jei nuorodos laiške atverti nepavyksta, programėlėje „Lietaus vaikų renginiai“ pasirink „Įvesti pakvietimo kodą“ ir įklijuok ${invitation.token}.`,
+    'Pakvietimas galioja 7 dienas.',
+  ].join('\n\n') : '';
+
+  async function openEmail() {
+    if (!invitation) return;
+    const recipient = encodeURIComponent(invitation.email).replace('%40', '@');
+    try {
+      await Linking.openURL(`mailto:${recipient}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`);
+    } catch {
+      setError('Nepavyko atverti pašto programos. Pakvietimą galima bendrinti arba nukopijuoti.');
+    }
+  }
+
+  async function shareInvite() {
+    try {
+      await Share.share({ title: subject, message: body });
+    } catch {
+      setError('Nepavyko bendrinti pakvietimo. Nukopijuokite jo tekstą.');
+    }
+  }
+
+  return (
+    <CampForm title="Kviesti į stovyklą">
+      {invitation ? (
+        <>
+          <Text selectable style={styles.invitation}>{body}</Text>
+          <CampAction onPress={openEmail}>Atverti el. laišką</CampAction>
+          <CampAction secondary onPress={shareInvite}>Bendrinti pakvietimą</CampAction>
+          <CampAction secondary onPress={() => { setInvitation(null); setEmail(''); setError(null); }}>Kurti kitą pakvietimą</CampAction>
+        </>
+      ) : (
+        <>
+          <CampField label="Gavėjo el. paštas" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} value={email} onChangeText={setEmail} editable={!saving} />
+          {canInviteOrganizers && (
+            <View style={styles.roles}>
+              {(['participant', 'organizer'] as const).map((value) => (
+                <Pressable key={value} accessibilityRole="radio" accessibilityState={{ selected: role === value }}
+                  onPress={() => setRole(value)} disabled={saving}
+                  style={[styles.role, role === value && styles.selected]}>
+                  <Text style={styles.roleText}>{value === 'organizer' ? 'Organizatorius' : 'Dalyvis'}</Text>
+                </Pressable>
+              ))}
+            </View>
+          )}
+          <CampMessage>Pakvietimą galės priimti tik šiuo el. paštu prisijungęs gavėjas.</CampMessage>
+          <CampAction disabled={saving} onPress={createInvite}>{saving ? 'Kuriama…' : 'Sukurti pakvietimą'}</CampAction>
+        </>
+      )}
+      {error && <CampMessage error>{error}</CampMessage>}
+    </CampForm>
+  );
+}
+
+const styles = StyleSheet.create({
+  roles: { flexDirection: 'row', gap: 8 },
+  role: { flex: 1, padding: 11, backgroundColor: '#fff', borderRadius: 10, borderWidth: 1, borderColor: '#cbd8d0', alignItems: 'center' },
+  selected: { backgroundColor: '#e8f0ec', borderColor: '#2f6f4f' },
+  roleText: { color: '#1f4d36', fontSize: 15 },
+  invitation: { color: '#27362c', padding: 14, backgroundColor: '#fff', borderRadius: 10, fontSize: 15, lineHeight: 21 },
+});
