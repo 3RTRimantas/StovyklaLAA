@@ -1,336 +1,274 @@
-import { useCallback, useState } from 'react';
 import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import {
-  ActivityIndicator,
-  Image,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useCallback, useRef, useState } from 'react';
+import { ActivityIndicator, Image, Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { ActivityAttendance } from '@/components/activity-attendance';
+import { CampAction, CampField, CampForm, CampMessage, campErrorMessage } from '@/components/camp-form';
 import { resolveActivityPhotos } from '@/lib/activity-photos';
 import { formatTimeRange } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
-import type { Activity, Participation, ParticipationStatus } from '@/lib/types';
+import type { Activity, ActivityRegistration, ParticipationStatus } from '@/lib/types';
 import { useSession } from '@/providers/session-provider';
 
+interface RegistrationDraft {
+  adultCount: number;
+  childAges: string[];
+}
+
+interface ActivityLoad {
+  refresh: number;
+  detail?: { activity: Activity; image?: string } | null;
+  error?: boolean;
+}
+
 export default function ActivityDetailScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { session, loading } = useSession();
+  if (loading) return <ActivityIndicator size="large" color="#2f6f4f" />;
+  if (!session) return <Redirect href="/login" />;
+  if (typeof id !== 'string') return <Redirect href="/camp" />;
+  return <ActivityDetail key={`${session.user.id}:${id}`} activityId={id} />;
+}
+
+function ActivityDetail({ activityId }: { activityId: string }) {
   const router = useRouter();
-  const { id: activityId } = useLocalSearchParams<{ id: string }>();
-  const { session, camp, role, loading: sessionLoading } = useSession();
-
-  const [activity, setActivity] = useState<Activity | null>(null);
-  const [image, setImage] = useState<string>();
-  const [participation, setParticipation] = useState<Participation | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { camp, role } = useSession();
+  const [loaded, setLoaded] = useState<ActivityLoad>();
+  const [refresh, setRefresh] = useState(0);
+  const [registration, setRegistration] = useState<ActivityRegistration | null>(null);
+  const [draft, setDraft] = useState<RegistrationDraft | null>(null);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [attendanceRevision, setAttendanceRevision] = useState(0);
+  const registrationVersion = useRef(0);
+  const detail = loaded?.detail;
+  const loadError = loaded?.refresh === refresh && loaded.error;
 
-  const load = useCallback(async () => {
-    if (!activityId || !session) {
-      return;
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    const version = registrationVersion.current;
+    async function load() {
+      try {
+        const [activityResult, registrationResult] = await Promise.all([
+          supabase.from('activities')
+            .select('id, camp_id, title, location, starts_at, ends_at, description, image_url')
+            .eq('id', activityId).maybeSingle(),
+          supabase.rpc('get_my_activity_registration', { p_activity_id: activityId }).maybeSingle(),
+        ]);
+        if (activityResult.error || registrationResult.error) throw activityResult.error ?? registrationResult.error;
+        const activity = activityResult.data as Activity | null;
+        const photo = activity?.image_url;
+        const images = await resolveActivityPhotos([photo ?? null]);
+        if (!active) return;
+
+        setLoaded({ refresh, detail: activity ? { activity, image: photo ? images.get(photo) : undefined } : null });
+        if (version === registrationVersion.current) {
+          setRegistration(registrationResult.data as ActivityRegistration | null);
+        }
+      } catch {
+        if (active) setLoaded((current) => ({ refresh, detail: current?.detail, error: true }));
+      }
     }
-    const { data: activityData } = await supabase
-      .from('activities')
-      .select('id, camp_id, title, location, starts_at, ends_at, description, image_url')
-      .eq('id', activityId)
-      .maybeSingle();
-    const { data: participationData } = await supabase
-      .from('participation')
-      .select('activity_id, user_id, status, people_count')
-      .eq('activity_id', activityId)
-      .eq('user_id', session.user.id)
-      .maybeSingle();
+    void load();
+    return () => { active = false; };
+  }, [activityId, refresh]));
 
-    const photo = activityData?.image_url;
-    const images = await resolveActivityPhotos([photo ?? null]);
-    setActivity((activityData as Activity) ?? null);
-    setImage(photo ? images.get(photo) : undefined);
-    setParticipation((participationData as Participation) ?? null);
-    setLoading(false);
-  }, [activityId, session]);
+  async function save(status: ParticipationStatus) {
+    if (saving) return;
+    let adultCount = 0;
+    let childAges: number[] = [];
+    if (status === 'going') {
+      if (!draft || draft.adultCount + draft.childAges.length === 0) {
+        setError('Nurodyk bent vieną dalyvį.');
+        return;
+      }
+      const ages = draft.childAges.map((age) => age.trim());
+      if (ages.some((age) => !/^\d{1,2}$/.test(age) || Number(age) > 17)) {
+        setError('Įvesk kiekvieno vaiko amžių nuo 0 iki 17 metų.');
+        return;
+      }
+      adultCount = draft.adultCount;
+      childAges = ages.map(Number);
+    }
 
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-    }, [load])
-  );
+    registrationVersion.current++;
+    setSaving(true);
+    setError(null);
+    Keyboard.dismiss();
+    try {
+      const { data, error } = await supabase.rpc('save_my_activity_registration', {
+        p_activity_id: activityId,
+        p_status: status,
+        p_adult_count: adultCount,
+        p_child_ages: childAges,
+      }).single();
+      if (error) throw error;
+      setRegistration(data as ActivityRegistration);
+      setDraft(null);
+      setAttendanceRevision((value) => value + 1);
+    } catch (reason) {
+      setError(campErrorMessage(reason, 'Nepavyko išsaugoti dalyvavimo. Bandyk dar kartą.'));
+    } finally {
+      setSaving(false);
+    }
+  }
 
-  if (!sessionLoading && !session) return <Redirect href="/login" />;
-  if (loading || sessionLoading) {
+  if (detail === undefined && !loadError) {
     return (
       <View style={styles.center}>
         <ActivityIndicator size="large" color="#2f6f4f" />
       </View>
     );
   }
-
-  if (!activity) {
+  if (!detail) {
     return (
-      <View style={styles.center}>
-        <Text style={styles.emptyText}>Veikla nerasta</Text>
-      </View>
+      <CampForm title={loadError ? 'Nepavyko įkelti veiklos' : 'Veikla nerasta'}>
+        {loadError && <CampAction onPress={() => setRefresh((value) => value + 1)}>Bandyti dar kartą</CampAction>}
+      </CampForm>
     );
   }
 
-  const going = participation?.status === 'going';
+  const { activity, image } = detail;
+  const canOrganize = role === 'organizer' && camp?.id === activity.camp_id;
+  const goingSelected = draft !== null || registration?.status === 'going';
+  const notGoingSelected = !draft && registration?.status === 'not_going';
 
-  const setStatus = async (status: ParticipationStatus) => {
-    if (!session || saving) {
-      return;
-    }
-    setSaving(true);
-    const next: Participation = {
-      activity_id: activity.id,
-      user_id: session.user.id,
-      status,
-      people_count:
-        participation?.people_count && participation.people_count > 0
-          ? participation.people_count
-          : 1,
-    };
-    const { error } = await supabase
-      .from('participation')
-      .upsert(next, { onConflict: 'activity_id,user_id' });
-    if (!error) {
-      setParticipation(next);
-    }
-    setSaving(false);
-  };
-
-  const setPeopleCount = async (count: number) => {
-    if (!session || saving || !participation) {
-      return;
-    }
-    const next = Math.max(1, count);
-    setSaving(true);
-    const updated: Participation = { ...participation, people_count: next };
-    const { error } = await supabase
-      .from('participation')
-      .upsert(updated, { onConflict: 'activity_id,user_id' });
-    if (!error) {
-      setParticipation(updated);
-    }
-    setSaving(false);
-  };
+  function editRegistration() {
+    setError(null);
+    setDraft({
+      adultCount: registration?.adult_count ?? (registration?.status === 'going' ? 0 : 1),
+      childAges: registration?.child_ages?.map(String) ?? [],
+    });
+  }
 
   return (
-    <SafeAreaView style={styles.safe}>
-      <View style={styles.navBar}>
-        <Pressable onPress={() => router.back()} hitSlop={12}>
-          <Text style={styles.back}>← Atgal</Text>
-        </Pressable>
-        {role === 'organizer' && camp?.id === activity.camp_id && (
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => router.push({ pathname: '/organizer/activity', params: { id: activity.id } })}
-            hitSlop={8}
-          >
-            <Text style={styles.back}>Redaguoti veiklą</Text>
-          </Pressable>
+    <CampForm
+      title={activity.title}
+      footer={draft && (
+        <>
+          {error && <CampMessage error>{error}</CampMessage>}
+          <CampAction disabled={saving} onPress={() => void save('going')}>
+            {saving ? 'Saugoma…' : 'Išsaugoti dalyvavimą'}
+          </CampAction>
+        </>
+      )}
+    >
+      {image && <Image source={{ uri: image }} style={styles.image} />}
+      <Text style={styles.time}>{formatTimeRange(activity)}</Text>
+      {activity.location && <Text style={styles.description}>{activity.location}</Text>}
+      {activity.description && <Text style={styles.description}>{activity.description}</Text>}
+      {canOrganize && (
+        <CampAction secondary onPress={() => router.push({ pathname: '/organizer/activity', params: { id: activity.id } })}>
+          Redaguoti veiklą
+        </CampAction>
+      )}
+      {loadError && (
+        <>
+          <CampMessage error>Nepavyko atnaujinti veiklos duomenų.</CampMessage>
+          <CampAction secondary onPress={() => setRefresh((value) => value + 1)}>Atnaujinti</CampAction>
+        </>
+      )}
+
+      <View style={styles.section}>
+        <Text accessibilityRole="header" style={styles.title}>Dalyvavimas</Text>
+        <View style={styles.toggleRow}>
+          <ParticipationOption label="Dalyvausiu" selected={goingSelected} disabled={saving}
+            onPress={() => { if (!draft) editRegistration(); }} />
+          <ParticipationOption label="Nedalyvausiu" selected={notGoingSelected} disabled={saving}
+            onPress={() => void save('not_going')} />
+        </View>
+
+        {registration?.status === 'going' && registration.adult_count === null && (
+          <CampMessage>{`Anksčiau nurodytas bendras dalyvių skaičius ${registration.people_count}. Patikslink, kiek suaugusiųjų ir vaikų dalyvaus.`}</CampMessage>
+        )}
+        {!draft && registration?.status === 'going' && registration.adult_count !== null && (
+          <CampMessage>{`Suaugusieji ${registration.adult_count} · Vaikai ${registration.child_ages?.length ?? 0}`}</CampMessage>
+        )}
+        {!draft && error && <CampMessage error>{error}</CampMessage>}
+
+        {draft && (
+          <>
+            <CountStepper label="Suaugusieji" group="suaugusiųjų" value={draft.adultCount} disabled={saving}
+              onDecrease={() => setDraft((current) => current && ({ ...current, adultCount: Math.max(0, current.adultCount - 1) }))}
+              onIncrease={() => setDraft((current) => current && ({ ...current, adultCount: current.adultCount + 1 }))} />
+            <CountStepper label="Vaikai" group="vaikų" value={draft.childAges.length} disabled={saving}
+              onDecrease={() => setDraft((current) => current && ({ ...current, childAges: current.childAges.slice(0, -1) }))}
+              onIncrease={() => setDraft((current) => current && ({ ...current, childAges: [...current.childAges, ''] }))} />
+            {draft.childAges.map((age, index) => (
+              <CampField key={index} label={`Vaiko ${index + 1} amžius (0–17 m.)`} value={age}
+                inputMode="numeric" editable={!saving}
+                onChangeText={(text) => setDraft((current) => current && ({
+                  ...current,
+                  childAges: current.childAges.map((value, position) => position === index ? text : value),
+                }))} />
+            ))}
+            <CampAction secondary disabled={saving} onPress={() => { setDraft(null); setError(null); }}>
+              Atšaukti keitimą
+            </CampAction>
+          </>
         )}
       </View>
 
-      <ScrollView contentContainerStyle={styles.content}>
-        {image ? (
-          <Image source={{ uri: image }} style={styles.image} />
-        ) : null}
+      {canOrganize && <ActivityAttendance activityId={activity.id} revision={attendanceRevision} />}
+    </CampForm>
+  );
+}
 
-        <Text style={styles.time}>{formatTimeRange(activity)}</Text>
-        <Text style={styles.title}>{activity.title}</Text>
-        {activity.location ? (
-          <Text style={styles.location}>📍 {activity.location}</Text>
-        ) : null}
-        {activity.description ? (
-          <Text style={styles.description}>{activity.description}</Text>
-        ) : null}
+function ParticipationOption({ label, selected, disabled, onPress }: {
+  label: string;
+  selected: boolean;
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityState={{ selected, disabled }} disabled={disabled}
+      onPress={onPress} style={[styles.toggle, selected && styles.toggleActive]}>
+      <Text style={[styles.toggleText, selected && styles.toggleTextActive]}>{label}</Text>
+    </Pressable>
+  );
+}
 
-        <View style={styles.divider} />
-
-        <Text style={styles.sectionTitle}>Dalyvavimas</Text>
-        <View style={styles.toggleRow}>
-          <Pressable
-            style={[styles.toggle, going ? styles.toggleActive : null]}
-            onPress={() => setStatus('going')}
-            disabled={saving}
-          >
-            <Text
-              style={[
-                styles.toggleText,
-                going ? styles.toggleTextActive : null,
-              ]}
-            >
-              Dalyvausiu
-            </Text>
-          </Pressable>
-          <Pressable
-            style={[styles.toggle, !going ? styles.toggleActive : null]}
-            onPress={() => setStatus('not_going')}
-            disabled={saving}
-          >
-            <Text
-              style={[
-                styles.toggleText,
-                !going ? styles.toggleTextActive : null,
-              ]}
-            >
-              Nedalyvausiu
-            </Text>
-          </Pressable>
-        </View>
-
-        {going ? (
-          <View style={styles.peopleRow}>
-            <Text style={styles.peopleLabel}>Kiek asmenų dalyvaus:</Text>
-            <Pressable
-              style={styles.stepperButton}
-              onPress={() => setPeopleCount((participation?.people_count ?? 1) - 1)}
-              disabled={saving || (participation?.people_count ?? 1) <= 1}
-            >
-              <Text style={styles.stepperText}>−</Text>
-            </Pressable>
-            <Text style={styles.peopleCount}>{participation?.people_count ?? 1}</Text>
-            <Pressable
-              style={styles.stepperButton}
-              onPress={() => setPeopleCount((participation?.people_count ?? 1) + 1)}
-              disabled={saving}
-            >
-              <Text style={styles.stepperText}>+</Text>
-            </Pressable>
-          </View>
-        ) : null}
-      </ScrollView>
-    </SafeAreaView>
+function CountStepper({ label, group, value, disabled, onDecrease, onIncrease }: {
+  label: string;
+  group: string;
+  value: number;
+  disabled: boolean;
+  onDecrease: () => void;
+  onIncrease: () => void;
+}) {
+  return (
+    <View style={styles.peopleRow}>
+      <Text style={styles.peopleLabel}>{label}</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Mažinti ${group} skaičių`}
+        style={styles.stepper} onPress={onDecrease} disabled={disabled || value === 0}>
+        <Text style={styles.stepperText}>−</Text>
+      </Pressable>
+      <Text style={styles.peopleCount}>{value}</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Didinti ${group} skaičių`}
+        style={styles.stepper} onPress={onIncrease} disabled={disabled}>
+        <Text style={styles.stepperText}>+</Text>
+      </Pressable>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: {
-    flex: 1,
-    backgroundColor: '#f7f7f8',
-  },
-  navBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
-  back: {
-    color: '#2f6f4f',
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  center: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#f7f7f8',
-  },
-  emptyText: {
-    color: '#6b7280',
-    fontSize: 15,
-  },
-  content: {
-    padding: 16,
-    gap: 8,
-    paddingBottom: 40,
-  },
-  image: {
-    width: '100%',
-    height: 180,
-    borderRadius: 14,
-    marginBottom: 8,
-  },
-  time: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#2f6f4f',
-  },
-  title: {
-    fontSize: 24,
-    fontWeight: '700',
-    color: '#1c1c1e',
-  },
-  location: {
-    fontSize: 15,
-    color: '#6b7280',
-  },
-  description: {
-    fontSize: 15,
-    lineHeight: 22,
-    color: '#374151',
-    marginTop: 8,
-  },
-  divider: {
-    height: 1,
-    backgroundColor: '#e5e7eb',
-    marginVertical: 16,
-  },
-  sectionTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#1c1c1e',
-    marginBottom: 8,
-  },
-  toggleRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  toggle: {
-    flex: 1,
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#d1d5db',
-    borderRadius: 12,
-    paddingVertical: 12,
-    alignItems: 'center',
-  },
-  toggleActive: {
-    backgroundColor: '#2f6f4f',
-    borderColor: '#2f6f4f',
-  },
-  toggleText: {
-    color: '#374151',
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  toggleTextActive: {
-    color: '#ffffff',
-  },
-  peopleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    marginTop: 16,
-  },
-  peopleLabel: {
-    fontSize: 15,
-    color: '#374151',
-    flexShrink: 1,
-  },
-  stepperButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#d1d5db',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  stepperText: {
-    fontSize: 20,
-    fontWeight: '600',
-    color: '#1c1c1e',
-  },
-  peopleCount: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#1c1c1e',
-    minWidth: 24,
-    textAlign: 'center',
-  },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#f7f7f8' },
+  image: { width: '100%', height: 180, borderRadius: 14 },
+  time: { fontSize: 15, fontWeight: '700', color: '#2f6f4f' },
+  description: { fontSize: 15, lineHeight: 22, color: '#374151' },
+  section: { gap: 10, paddingVertical: 6 },
+  title: { color: '#1c1c1e', fontSize: 18, fontWeight: '700' },
+  toggleRow: { flexDirection: 'row', gap: 10 },
+  toggle: { flex: 1, backgroundColor: '#fff', borderWidth: 1, borderColor: '#d1d5db',
+    borderRadius: 10, paddingVertical: 12, paddingHorizontal: 6, alignItems: 'center' },
+  toggleActive: { backgroundColor: '#2f6f4f', borderColor: '#2f6f4f' },
+  toggleText: { color: '#374151', fontSize: 15, fontWeight: '600', textAlign: 'center' },
+  toggleTextActive: { color: '#fff' },
+  peopleRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  peopleLabel: { flex: 1, fontSize: 15, fontWeight: '600', color: '#1c1c1e' },
+  stepper: { minWidth: 44, minHeight: 44, borderRadius: 10, borderWidth: 1, borderColor: '#cbd8d0',
+    backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  stepperText: { fontSize: 20, fontWeight: '600', color: '#2f6f4f' },
+  peopleCount: { minWidth: 30, textAlign: 'center', color: '#1c1c1e', fontSize: 17, fontWeight: '700' },
 });

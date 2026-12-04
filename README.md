@@ -8,7 +8,7 @@ Stovyklos veiklų kalendoriaus programėlė (iOS + Android), sukurta su Expo (Re
 - Prisijungimas prie stovyklos pagal pakvietimo kodą
 - Dienos kalendorius su veiklų sąrašu (laikas, pavadinimas, vieta)
 - Veiklos detalus peržiūros ekranas (aprašymas, nuotrauka)
-- Dalyvavimo žymėjimas: Dalyvausiu / Nedalyvausiu + asmenų skaičius
+- Dalyvavimo žymėjimas, suaugusiųjų ir vaikų skaičiai bei kiekvieno vaiko amžius
 - Organizatoriaus sritis: stovyklų kūrimas ir redagavimas, veiklų tvarkymas, privačios nuotraukos ir narių sąrašas
 - Asmeniniai pakvietimai el. paštu. Organizatoriai kviečia dalyvius, stovyklos kūrėjas gali kviesti ir organizatorius
 
@@ -22,7 +22,7 @@ Stovyklos veiklų kalendoriaus programėlė (iOS + Android), sukurta su Expo (Re
 ## Aplinkos paruošimas
 
 1. Sukurk nemokamą projektą https://supabase.com
-2. Naujame projekte per „SQL Editor“ eilės tvarka paleisk `supabase/migrations/` failus `0001`, `0002` ir `0003`. Veikiančiame projekte taikyk tik dar nepaleistas migracijas.
+2. Naujame projekte per „SQL Editor“ numerių eilės tvarka paleisk `supabase/migrations/` failus. Veikiančiame projekte taikyk tik dar nepaleistas migracijas.
 3. `Authentication > Providers > Google` — įjunk Google OAuth (reikia Google Cloud OAuth client, `Authorized redirect URI`: `https://<projektas>.supabase.co/auth/v1/callback`)
 4. Nukopijuok `.env.example` į `.env` ir įrašyk `EXPO_PUBLIC_SUPABASE_URL` bei `EXPO_PUBLIC_SUPABASE_ANON_KEY`
 5. `Authentication > URL Configuration > Redirect URLs` — pridėk `stovykla://auth/callback` programėlės kūrimo ir diegimo versijoms.
@@ -48,6 +48,7 @@ npx expo-doctor       # konfigūracijos patikra
 ## Organizatoriaus sritis
 
 - Kalendoriuje atverk „Organizatoriaus sritis“, o veiklos ekrane rinkis „Redaguoti veiklą“. Veiklų laikas nustatomas pagal `Europe/Vilnius`.
+- Veiklos „Dalyvių suvestinėje“ organizatoriai mato bendrą žmonių skaičių, suaugusiuosius ir vaikus pagal amžiaus grupes. „Registracijos“ rodo dalyvaujančių paskyrų el. paštus ir jų nurodytus skaičius. Ankstesnėse registracijose išsaugotas bendras žmonių skaičius rodomas kaip nepatikslintas.
 - Kitą stovyklą pasirink per „Mano stovyklos“. Naują stovyklą gali sukurti paskyra, kuri jau turi organizatoriaus vaidmenį.
 - Pakvietimą sukurk konkrečiam el. paštui ir išsiųsk jį per telefone atidarytą pašto programą. Pakvietimas galioja 7 dienas. Jei pašto programa neatveria nuorodos, gavėjas gali įklijuoti laiške pateiktą kodą į „Įvesti pakvietimo kodą“.
 
