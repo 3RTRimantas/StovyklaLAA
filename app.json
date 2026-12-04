@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "StovyklaLAA",
+    "name": "Lietaus vaikų renginiai",
     "slug": "stovyklalaa",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -29,7 +29,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Leisti „StovyklaLAA“ pasirinkti veiklos nuotrauką.",
+          "photosPermission": "Leisti „Lietaus vaikų renginiai“ pasirinkti veiklos nuotrauką.",
           "cameraPermission": false,
           "microphonePermission": false
         }

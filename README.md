@@ -1,4 +1,4 @@
-# StovyklaLAA
+# Lietaus vaikų renginiai
 
 Stovyklos veiklų kalendoriaus programėlė (iOS + Android), sukurta su Expo (React Native) ir Supabase.
 

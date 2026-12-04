@@ -48,7 +48,7 @@ function InviteComposer({ camp, canInviteOrganizers }: { camp: Camp; canInviteOr
     subject + '.',
     invitation.role === 'organizer' ? 'Vaidmuo – organizatorius.' : 'Vaidmuo – dalyvis.',
     `Prisijunk su ${invitation.email} ir atverk ${Linking.createURL('invite', { queryParams: { token: invitation.token } })}`,
-    `Jei nuorodos laiške atverti nepavyksta, „StovyklaLAA“ pasirink „Įvesti pakvietimo kodą“ ir įklijuok ${invitation.token}.`,
+    `Jei nuorodos laiške atverti nepavyksta, programėlėje „Lietaus vaikų renginiai“ pasirink „Įvesti pakvietimo kodą“ ir įklijuok ${invitation.token}.`,
     'Pakvietimas galioja 7 dienas.',
   ].join('\n\n') : '';
 

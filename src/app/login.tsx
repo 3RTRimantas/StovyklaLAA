@@ -151,7 +151,7 @@ export default function LoginScreen() {
   return (
     <View style={styles.container}>
       <Text style={styles.emoji}>⛺</Text>
-      <Text style={styles.title}>StovyklaLAA</Text>
+      <Text style={styles.title}>Lietaus vaikų renginiai</Text>
       <Text style={styles.subtitle}>Stovyklos veiklų kalendorius</Text>
 
       {googleNeedsDevelopmentBuild ? (
@@ -239,6 +239,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   title: {
+    textAlign: 'center',
     fontSize: 28,
     fontWeight: '700',
     color: '#1c1c1e',
