@@ -3,16 +3,14 @@ import { launchImageLibraryAsync } from 'expo-image-picker';
 import type { ImagePickerAsset } from 'expo-image-picker';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Image, StyleSheet } from 'react-native';
+import { ActivityIndicator, Image, Keyboard, StyleSheet, View } from 'react-native';
 
 import { CampAction, CampField, CampForm, CampMessage, campErrorMessage } from '@/components/camp-form';
 import { resolveActivityPhotos, uploadActivityPhoto } from '@/lib/activity-photos';
-import { isCampDate, toDayKey, toTimeInput } from '@/lib/format';
+import { isCampDate, normalizeTimeInput, toDayKey, toTimeInput } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
 import type { Activity, Camp } from '@/lib/types';
 import { useSession } from '@/providers/session-provider';
-
-const timePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
 export default function ActivityEditorScreen() {
   const { id, day } = useLocalSearchParams<{ id?: string; day?: string }>();
@@ -82,11 +80,14 @@ function ActivityEditor({ camp, activity, day }: { camp: Camp; activity?: Activi
   async function save() {
     const startsOn = startDay.trim();
     const endsOn = endDay.trim() || startsOn;
-    const startsTime = startTime.trim();
-    const endsTime = endTime.trim();
-    if (!title.trim() || !isCampDate(startsOn) || !isCampDate(endsOn) || !timePattern.test(startsTime)
-      || (endsTime ? !timePattern.test(endsTime) : !activity || Boolean(endDay.trim()))) {
-      setError('Įveskite pavadinimą, datą (YYYY-MM-DD) ir laiką (HH:mm).');
+    const startsTime = normalizeTimeInput(startTime);
+    const endsTime = normalizeTimeInput(endTime);
+    if (!title.trim() || !isCampDate(startsOn) || !isCampDate(endsOn)) {
+      setError('Įveskite veiklos pavadinimą ir datas formatu YYYY-MM-DD.');
+      return;
+    }
+    if (!startsTime || (!endsTime && (endTime.trim() || !activity || endDay.trim()))) {
+      setError('Patikrinkite laiką. Galite įvesti 9, 930 arba 09:30.');
       return;
     }
     const startsLocal = `${startsOn}T${startsTime}:00`;
@@ -101,6 +102,7 @@ function ActivityEditor({ camp, activity, day }: { camp: Camp; activity?: Activi
     }
     setSaving(true);
     setError(null);
+    Keyboard.dismiss();
     try {
       let image = original;
       if (photo) {
@@ -123,13 +125,24 @@ function ActivityEditor({ camp, activity, day }: { camp: Camp; activity?: Activi
 
   const preview = photo?.asset.uri ?? (original ? originalPreview : undefined);
   return (
-    <CampForm title={activity ? 'Redaguoti veiklą' : 'Nauja veikla'}>
+    <CampForm
+      title={activity ? 'Redaguoti veiklą' : 'Nauja veikla'}
+      footer={(
+        <>
+          {error && <CampMessage error>{error}</CampMessage>}
+          <CampAction disabled={saving} onPress={save}>{saving ? 'Saugoma…' : 'Išsaugoti veiklą'}</CampAction>
+        </>
+      )}
+    >
       <CampMessage>{`Stovyklos datos ${camp.starts_on} – ${camp.ends_on}. Laikas pagal Lietuvą.`}</CampMessage>
       <CampField label="Pavadinimas" value={title} onChangeText={setTitle} maxLength={100} editable={!saving} />
       <CampField label="Vieta" value={location} onChangeText={setLocation} maxLength={120} editable={!saving} />
       <CampField label="Data (YYYY-MM-DD)" value={startDay} onChangeText={setStartDay} maxLength={10} editable={!saving} />
-      <CampField label="Pradžia (HH:mm)" value={startTime} onChangeText={setStartTime} maxLength={5} editable={!saving} />
-      <CampField label="Pabaiga (HH:mm)" value={endTime} onChangeText={setEndTime} maxLength={5} editable={!saving} />
+      <View style={styles.timeRow}>
+        <TimeField label="Pradžia" value={startTime} onChangeText={setStartTime} editable={!saving} />
+        <TimeField label="Pabaiga" value={endTime} onChangeText={setEndTime} editable={!saving} />
+      </View>
+      <CampMessage>Įveskite, pvz., 9 arba 930.</CampMessage>
       <CampField label="Pabaigos data, jei kita diena" value={endDay} onChangeText={setEndDay} placeholder="YYYY-MM-DD" maxLength={10} editable={!saving} />
       <CampField label="Aprašymas" value={description} onChangeText={setDescription} multiline maxLength={1500} editable={!saving} />
       {preview && <Image accessibilityLabel="Veiklos nuotraukos peržiūra" source={{ uri: preview }} style={styles.photo} />}
@@ -137,12 +150,37 @@ function ActivityEditor({ camp, activity, day }: { camp: Camp; activity?: Activi
       {(photo || original) && (
         <CampAction secondary disabled={saving} onPress={() => { setPhoto(null); setOriginal(null); }}>Pašalinti nuotrauką</CampAction>
       )}
-      {error && <CampMessage error>{error}</CampMessage>}
-      <CampAction disabled={saving} onPress={save}>{saving ? 'Saugoma…' : 'Išsaugoti veiklą'}</CampAction>
     </CampForm>
+  );
+}
+
+function TimeField({ label, value, onChangeText, editable }: {
+  label: string;
+  value: string;
+  onChangeText: (value: string) => void;
+  editable: boolean;
+}) {
+  return (
+    <View style={styles.timeColumn}>
+      <CampField
+        label={label}
+        value={value}
+        onChangeText={onChangeText}
+        onBlur={() => {
+          const normalized = normalizeTimeInput(value);
+          if (normalized && normalized !== value) onChangeText(normalized);
+        }}
+        inputMode="numeric"
+        selectTextOnFocus
+        placeholder="09:30"
+        editable={editable}
+      />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   photo: { width: '100%', height: 150, borderRadius: 12, backgroundColor: '#e5e7eb' },
+  timeRow: { flexDirection: 'row', gap: 10 },
+  timeColumn: { flex: 1 },
 });

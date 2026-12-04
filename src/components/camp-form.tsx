@@ -1,14 +1,28 @@
 import { useRouter } from 'expo-router';
+import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { TextInputProps } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { KeyboardAwareScrollView, KeyboardStickyView } from 'react-native-keyboard-controller';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-export function CampForm({ title, children, onBack }: { title: string; children: ReactNode; onBack?: () => void }) {
+export function CampForm({ title, children, onBack, footer }: {
+  title: string;
+  children: ReactNode;
+  onBack?: () => void;
+  footer?: ReactNode;
+}) {
   const router = useRouter();
+  const { bottom } = useSafeAreaInsets();
+  const [footerHeight, setFooterHeight] = useState(0);
   return (
     <SafeAreaView style={styles.safe}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <KeyboardAwareScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        bottomOffset={(footer ? footerHeight : 0) + 12}
+      >
         <Pressable
           accessibilityRole="button"
           onPress={onBack ?? (() => router.canGoBack() ? router.back() : router.replace('/'))}
@@ -18,7 +32,16 @@ export function CampForm({ title, children, onBack }: { title: string; children:
         </Pressable>
         <Text accessibilityRole="header" style={styles.title}>{title}</Text>
         {children}
-      </ScrollView>
+      </KeyboardAwareScrollView>
+      {footer && (
+        <KeyboardStickyView
+          offset={{ opened: bottom }}
+          onLayout={({ nativeEvent }) => setFooterHeight(nativeEvent.layout.height)}
+          style={styles.footer}
+        >
+          <View style={styles.footerContent}>{footer}</View>
+        </KeyboardStickyView>
+      )}
     </SafeAreaView>
   );
 }
@@ -70,7 +93,10 @@ export function campErrorMessage(error: unknown, fallback: string) {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: '#f7f7f8' },
+  scroll: { flex: 1 },
   content: { width: '100%', maxWidth: 640, alignSelf: 'center', padding: 18, paddingBottom: 40, gap: 14 },
+  footer: { backgroundColor: '#f7f7f8', borderTopColor: '#dce4df', borderTopWidth: StyleSheet.hairlineWidth },
+  footerContent: { width: '100%', maxWidth: 640, alignSelf: 'center', paddingHorizontal: 18, paddingVertical: 8, gap: 6 },
   back: { alignSelf: 'flex-start', paddingVertical: 6, paddingRight: 12 },
   backText: { color: '#2f6f4f', fontSize: 16, fontWeight: '600' },
   title: { color: '#1c1c1e', fontSize: 26, fontWeight: '700', marginBottom: 4 },

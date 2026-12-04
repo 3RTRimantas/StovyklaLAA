@@ -16,6 +16,17 @@ export function toTimeInput(iso: string): string {
   return format(parseISO(iso), 'HH:mm', { in: inCampTime });
 }
 
+export function normalizeTimeInput(value: string): string | null {
+  const input = value.trim();
+  const compact = /^(\d{1,2})(\d{2})$/.exec(input);
+  const parts = compact ?? /^(\d{1,2})(?:[:.,](\d{1,2}))?$/.exec(input);
+  if (!parts) return null;
+
+  const [, hours, minutes = '00'] = parts;
+  if (Number(hours) > 23 || Number(minutes) > 59) return null;
+  return `${hours.padStart(2, '0')}:${minutes.padStart(2, '0')}`;
+}
+
 export function isCampDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith('0000')) return false;
   const date = new Date(`${value}T00:00:00Z`);
