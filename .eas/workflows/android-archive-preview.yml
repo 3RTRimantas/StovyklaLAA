@@ -1,0 +1,15 @@
+name: Android preview APK
+on:
+  push:
+    branches:
+      - codex/apk-preview-464bd20
+jobs:
+  queue_android_preview:
+    name: Queue signed Android preview
+    environment: preview
+    steps:
+      - uses: eas/checkout
+      - name: Upload source archive and start APK build
+        run: |
+          EAS_NO_VCS=1 EAS_PROJECT_ROOT="$PWD" npx --yes eas-cli@27.11.0 build \
+            --platform android --profile preview --non-interactive --no-wait
