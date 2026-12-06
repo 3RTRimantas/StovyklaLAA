@@ -40,7 +40,9 @@ export default function InviteScreen() {
     setBusy(true);
     setError(null);
     try {
-      const { data: campId, error } = await supabase.rpc('accept_camp_invite', { p_token: validToken });
+      const { data: campId, error } = validToken.length === 6
+        ? await supabase.rpc('accept_camp_invite_code', { p_code: validToken })
+        : await supabase.rpc('accept_camp_invite', { p_token: validToken });
       if (error) throw error;
       const selected = await refreshMembership(campId);
       if (selected?.id !== campId) throw new Error('Pakvietimas priimtas. Paspausk dar kartą, kad atvertum stovyklą.');

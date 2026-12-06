@@ -49,8 +49,8 @@ npx expo-doctor       # konfigūracijos patikra
 
 - Kalendoriuje atverk „Organizatoriaus sritis“, o veiklos ekrane rinkis „Redaguoti veiklą“. Veiklų laikas nustatomas pagal `Europe/Vilnius`.
 - Veiklos „Dalyvių suvestinėje“ organizatoriai mato bendrą žmonių skaičių, suaugusiuosius ir vaikus pagal amžiaus grupes. „Registracijos“ rodo dalyvaujančių paskyrų el. paštus ir jų nurodytus skaičius. Ankstesnėse registracijose išsaugotas bendras žmonių skaičius rodomas kaip nepatikslintas.
-- Kitą stovyklą pasirink per „Mano stovyklos“. Naują stovyklą gali sukurti paskyra, kuri jau turi organizatoriaus vaidmenį.
-- Pakvietimą sukurk konkrečiam el. paštui ir išsiųsk jį per telefone atidarytą pašto programą. Pakvietimas galioja 7 dienas. Jei pašto programa neatveria nuorodos, gavėjas gali įklijuoti laiške pateiktą kodą į „Įvesti pakvietimo kodą“.
+- Kitą stovyklą pasirink per „Renginiai“. Naują stovyklą gali sukurti paskyra, kuri jau turi organizatoriaus vaidmenį.
+- Pakvietimą sukurk konkrečiam el. paštui ir išsiųsk jį per telefone atidarytą pašto programą. Pakvietimas galioja 7 dienas. Jei pašto programa neatveria nuorodos, gavėjas gali įvesti laiške pateiktą šešių simbolių kodą per „Įvesti pakvietimo kodą“ ir prisijungti su tuo pačiu el. paštu. Anksčiau išsiųstos nuorodos galioja iki jų galiojimo pabaigos.
 
 ## Kiti etapai
 
@@ -66,6 +66,11 @@ npx expo-doctor       # konfigūracijos patikra
 - Pakvietimo laiške aiškiai nurodoma, kas ir į kurią stovyklą kviečia, pateikiama prisijungimo nuoroda ir išskirtas pakvietimo kodas. Paskelbus programėlę „Google Play“, į laišką įtraukiama ir jos atsisiuntimo nuoroda.
 - Dalyvių suvestinių filtravimas pagal stovyklą, datą ir veiklą. Bendrų skaičių bei vaikų amžiaus grupių suvestinių eksportas į CSV.
 - Pradžioje pritaikyti dalyvio ekranus naršyklei ir prijungti prisijungimą bei pakvietimus prie HTTPS adreso. Tada plėsti organizatoriaus įrankius. Abiejose versijose taikomos tos pačios stovyklos vaidmenų ir prieigos taisyklės.
+
+### Dalyvių grupės ir „Salesforce“
+
+- Organizatoriai žiniatinklyje mato į renginį užsiregistravusias šeimas ir gali jas paskirstyti į grupes.
+- Vėliau prijungti pasirašytos sutarties įvykį iš esamo „Salesforce“ proceso. Perduoti sutarties ir renginio identifikatorius, kontaktinį el. paštą, suaugusiųjų ir vaikų skaičius bei vaikų amžių. Pakartotinis to paties sutarties įvykio perdavimas atnaujina registraciją.
 
 ### Leidimas
 

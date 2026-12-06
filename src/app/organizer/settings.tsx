@@ -3,6 +3,7 @@ import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator } from 'react-native';
 
+import { CampDateField } from '@/components/camp-date-field';
 import { CampAction, CampField, CampForm, CampMessage, campErrorMessage } from '@/components/camp-form';
 import { isCampDate, toDayKey } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
@@ -25,9 +26,17 @@ function CampSettings({ camp }: { camp?: Camp }) {
   const today = toDayKey(new Date().toISOString());
   const [name, setName] = useState(camp?.name ?? '');
   const [start, setStart] = useState(camp?.starts_on ?? today);
-  const [end, setEnd] = useState(camp?.ends_on ?? today);
+  const [endOverride, setEndOverride] = useState(camp && camp.ends_on !== camp.starts_on ? camp.ends_on : null);
+  const end = endOverride ?? start;
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  function changeStart(date: string) {
+    setStart(date);
+    if (endOverride && isCampDate(date) && isCampDate(endOverride) && endOverride <= date) {
+      setEndOverride(null);
+    }
+  }
 
   async function save() {
     if (!name.trim() || !isCampDate(start.trim()) || !isCampDate(end.trim()) || start.trim() > end.trim()) {
@@ -54,8 +63,9 @@ function CampSettings({ camp }: { camp?: Camp }) {
   return (
     <CampForm title={camp ? 'Redaguoti stovyklą' : 'Nauja stovykla'}>
       <CampField label="Pavadinimas" value={name} onChangeText={setName} placeholder="Stovykla 2027" maxLength={100} editable={!saving} />
-      <CampField label="Pradžios data (YYYY-MM-DD)" value={start} onChangeText={setStart} maxLength={10} editable={!saving} />
-      <CampField label="Pabaigos data (YYYY-MM-DD)" value={end} onChangeText={setEnd} maxLength={10} editable={!saving} />
+      <CampDateField label="Pradžios data" value={start} onChange={changeStart} editable={!saving} />
+      <CampDateField label="Pabaigos data" value={end} onChange={(date) => setEndOverride(date === start ? null : date)}
+        minimum={start} editable={!saving} />
       {error && <CampMessage error>{error}</CampMessage>}
       <CampAction disabled={saving} onPress={save}>{saving ? 'Saugoma…' : 'Išsaugoti stovyklą'}</CampAction>
     </CampForm>

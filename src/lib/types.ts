@@ -13,7 +13,6 @@ export interface Camp {
   name: string;
   starts_on: string;
   ends_on: string;
-  invite_code: string;
   created_by: string;
 }
 

@@ -1,3 +1,4 @@
+import { addDays, format, parseISO } from 'date-fns';
 import { uuid } from 'expo';
 import { launchImageLibraryAsync } from 'expo-image-picker';
 import type { ImagePickerAsset } from 'expo-image-picker';
@@ -5,6 +6,7 @@ import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Keyboard, StyleSheet, View } from 'react-native';
 
+import { CampDateField } from '@/components/camp-date-field';
 import { CampAction, CampField, CampForm, CampMessage, campErrorMessage } from '@/components/camp-form';
 import { resolveActivityPhotos, uploadActivityPhoto } from '@/lib/activity-photos';
 import { isCampDate, normalizeTimeInput, toDayKey, toTimeInput } from '@/lib/format';
@@ -46,8 +48,10 @@ function ActivityEditor({ camp, activity, day }: { camp: Camp; activity?: Activi
   const [description, setDescription] = useState(activity?.description ?? '');
   const [startDay, setStartDay] = useState(activity ? toDayKey(activity.starts_at) :
     (day && isCampDate(day) && day >= camp.starts_on && day <= camp.ends_on ? day : camp.starts_on));
-  const [endDay, setEndDay] = useState(activity?.ends_at && toDayKey(activity.ends_at) !== toDayKey(activity.starts_at)
-    ? toDayKey(activity.ends_at) : '');
+  const [endOverride, setEndOverride] = useState(activity?.ends_at && toDayKey(activity.ends_at) !== toDayKey(activity.starts_at)
+    ? toDayKey(activity.ends_at) : null);
+  const endDay = endOverride ?? startDay;
+  const lastEndDay = format(addDays(parseISO(camp.ends_on), 1), 'yyyy-MM-dd');
   const [startTime, setStartTime] = useState(activity ? toTimeInput(activity.starts_at) : '09:00');
   const [endTime, setEndTime] = useState(activity?.ends_at ? toTimeInput(activity.ends_at) : '');
   const [original, setOriginal] = useState(activity?.image_url ?? null);
@@ -77,6 +81,13 @@ function ActivityEditor({ camp, activity, day }: { camp: Camp; activity?: Activi
     }
   }
 
+  function changeStartDay(date: string) {
+    setStartDay(date);
+    if (endOverride && isCampDate(date) && isCampDate(endOverride) && endOverride <= date) {
+      setEndOverride(null);
+    }
+  }
+
   async function save() {
     const startsOn = startDay.trim();
     const endsOn = endDay.trim() || startsOn;
@@ -86,15 +97,13 @@ function ActivityEditor({ camp, activity, day }: { camp: Camp; activity?: Activi
       setError('Įveskite veiklos pavadinimą ir datas formatu YYYY-MM-DD.');
       return;
     }
-    if (!startsTime || (!endsTime && (endTime.trim() || !activity || endDay.trim()))) {
+    if (!startsTime || (!endsTime && (endTime.trim() || !activity || endsOn !== startsOn))) {
       setError('Patikrinkite laiką. Galite įvesti 9, 930 arba 09:30.');
       return;
     }
     const startsLocal = `${startsOn}T${startsTime}:00`;
     const endsLocal = endsTime ? `${endsOn}T${endsTime}:00` : null;
-    const lastMidnight = new Date(`${camp.ends_on}T00:00:00Z`);
-    lastMidnight.setUTCDate(lastMidnight.getUTCDate() + 1);
-    const lastEnd = lastMidnight.toISOString().slice(0, 10) + 'T00:00:00';
+    const lastEnd = lastEndDay + 'T00:00:00';
     if (startsOn < camp.starts_on || startsOn > camp.ends_on ||
       (endsLocal && (endsLocal <= startsLocal || endsLocal > lastEnd))) {
       setError('Veikla turi vykti stovyklos datų ribose, o pabaiga turi būti vėliau už pradžią.');
@@ -137,13 +146,15 @@ function ActivityEditor({ camp, activity, day }: { camp: Camp; activity?: Activi
       <CampMessage>{`Stovyklos datos ${camp.starts_on} – ${camp.ends_on}. Laikas pagal Lietuvą.`}</CampMessage>
       <CampField label="Pavadinimas" value={title} onChangeText={setTitle} maxLength={100} editable={!saving} />
       <CampField label="Vieta" value={location} onChangeText={setLocation} maxLength={120} editable={!saving} />
-      <CampField label="Data (YYYY-MM-DD)" value={startDay} onChangeText={setStartDay} maxLength={10} editable={!saving} />
+      <CampDateField label="Pradžios data" value={startDay} onChange={changeStartDay}
+        minimum={camp.starts_on} maximum={camp.ends_on} editable={!saving} />
       <View style={styles.timeRow}>
         <TimeField label="Pradžia" value={startTime} onChangeText={setStartTime} editable={!saving} />
         <TimeField label="Pabaiga" value={endTime} onChangeText={setEndTime} editable={!saving} />
       </View>
       <CampMessage>Įveskite, pvz., 9 arba 930.</CampMessage>
-      <CampField label="Pabaigos data, jei kita diena" value={endDay} onChangeText={setEndDay} placeholder="YYYY-MM-DD" maxLength={10} editable={!saving} />
+      <CampDateField label="Pabaigos data" value={endDay} onChange={(date) => setEndOverride(date === startDay ? null : date)}
+        minimum={startDay} maximum={lastEndDay} editable={!saving} />
       <CampField label="Aprašymas" value={description} onChangeText={setDescription} multiline maxLength={1500} editable={!saving} />
       {preview && <Image accessibilityLabel="Veiklos nuotraukos peržiūra" source={{ uri: preview }} style={styles.photo} />}
       <CampAction secondary disabled={saving} onPress={pickPhoto}>{photo || original ? 'Keisti nuotrauką' : 'Pridėti nuotrauką'}</CampAction>

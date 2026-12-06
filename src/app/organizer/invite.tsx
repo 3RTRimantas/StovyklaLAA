@@ -20,7 +20,7 @@ function InviteComposer({ camp, canInviteOrganizers }: { camp: Camp; canInviteOr
   const [role, setRole] = useState<CampRole>('participant');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [invitation, setInvitation] = useState<{ token: string; email: string; role: CampRole } | null>(null);
+  const [invitation, setInvitation] = useState<{ token: string; code: string; email: string; role: CampRole } | null>(null);
 
   async function createInvite() {
     const recipient = email.trim().toLowerCase();
@@ -31,11 +31,11 @@ function InviteComposer({ camp, canInviteOrganizers }: { camp: Camp; canInviteOr
     setSaving(true);
     setError(null);
     try {
-      const { data: token, error } = await supabase.rpc('create_camp_invite', {
+      const { data, error } = await supabase.rpc('create_camp_invite_with_code', {
         p_camp_id: camp.id, p_email: recipient, p_role: role,
-      });
+      }).single<{ token: string; code: string }>();
       if (error) throw error;
-      setInvitation({ token, email: recipient, role });
+      setInvitation({ ...data, email: recipient, role });
     } catch (reason) {
       setError(campErrorMessage(reason, 'Nepavyko sukurti pakvietimo.'));
     } finally {
@@ -43,12 +43,12 @@ function InviteComposer({ camp, canInviteOrganizers }: { camp: Camp; canInviteOr
     }
   }
 
-  const subject = `Pakvietimas į stovyklą „${camp.name}“`;
+  const subject = `Kvietimas į renginį „${camp.name}“`;
   const body = invitation ? [
-    subject + '.',
-    invitation.role === 'organizer' ? 'Vaidmuo – organizatorius.' : 'Vaidmuo – dalyvis.',
-    `Prisijunk su ${invitation.email} ir atverk ${Linking.createURL('invite', { queryParams: { token: invitation.token } })}`,
-    `Jei nuorodos laiške atverti nepavyksta, programėlėje „Lietaus vaikų renginiai“ pasirink „Įvesti pakvietimo kodą“ ir įklijuok ${invitation.token}.`,
+    'Sveiki!',
+    `Kviečiame į renginį „${camp.name}“ ${invitation.role === 'organizer' ? 'organizatoriumi' : 'dalyviu'}.`,
+    `Atverk pakvietimą programėlėje „Lietaus vaikų renginiai“ ir prisijunk su ${invitation.email}.\n${Linking.createURL('invite', { queryParams: { token: invitation.token } })}`,
+    `Pakvietimo kodas ${invitation.code}\nJei nuoroda neatsidaro, programėlėje pasirink „Įvesti pakvietimo kodą“.`,
     'Pakvietimas galioja 7 dienas.',
   ].join('\n\n') : '';
 
@@ -58,7 +58,7 @@ function InviteComposer({ camp, canInviteOrganizers }: { camp: Camp; canInviteOr
     try {
       await Linking.openURL(`mailto:${recipient}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`);
     } catch {
-      setError('Nepavyko atverti pašto programos. Pakvietimą galima bendrinti arba nukopijuoti.');
+      setError('Nepavyko atverti pašto programos. Gali bendrinti pakvietimą.');
     }
   }
 
@@ -66,7 +66,7 @@ function InviteComposer({ camp, canInviteOrganizers }: { camp: Camp; canInviteOr
     try {
       await Share.share({ title: subject, message: body });
     } catch {
-      setError('Nepavyko bendrinti pakvietimo. Nukopijuokite jo tekstą.');
+      setError('Nepavyko bendrinti pakvietimo. Gali atverti el. laišką.');
     }
   }
 
@@ -74,7 +74,7 @@ function InviteComposer({ camp, canInviteOrganizers }: { camp: Camp; canInviteOr
     <CampForm title="Kviesti į stovyklą">
       {invitation ? (
         <>
-          <Text selectable style={styles.invitation}>{body}</Text>
+          <CampMessage>{`Pakvietimas paruoštas. Gavėjas ${invitation.email}.`}</CampMessage>
           <CampAction onPress={openEmail}>Atverti el. laišką</CampAction>
           <CampAction secondary onPress={shareInvite}>Bendrinti pakvietimą</CampAction>
           <CampAction secondary onPress={() => { setInvitation(null); setEmail(''); setError(null); }}>Kurti kitą pakvietimą</CampAction>
@@ -107,5 +107,4 @@ const styles = StyleSheet.create({
   role: { flex: 1, padding: 11, backgroundColor: '#fff', borderRadius: 10, borderWidth: 1, borderColor: '#cbd8d0', alignItems: 'center' },
   selected: { backgroundColor: '#e8f0ec', borderColor: '#2f6f4f' },
   roleText: { color: '#1f4d36', fontSize: 15 },
-  invitation: { color: '#27362c', padding: 14, backgroundColor: '#fff', borderRadius: 10, fontSize: 15, lineHeight: 21 },
 });

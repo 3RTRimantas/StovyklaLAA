@@ -62,7 +62,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const userId = session.user.id;
     const { data, error } = await supabase
       .from('camp_members')
-      .select('role, camp:camps!inner(id, name, starts_on, ends_on, invite_code, created_by)')
+      .select('role, camp:camps!inner(id, name, starts_on, ends_on, created_by)')
       .eq('user_id', userId)
       .order('joined_at')
       .order('camp_id');

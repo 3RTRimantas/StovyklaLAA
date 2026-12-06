@@ -71,8 +71,9 @@ export default function JoinScreen() {
           style={styles.input}
           value={code}
           onChangeText={setCode}
-          placeholder="Pvz. AB12CD34"
-          autoCapitalize="none"
+          accessibilityLabel="Pakvietimo kodas"
+          placeholder="Pvz. K7M4PX"
+          autoCapitalize="characters"
           autoCorrect={false}
           placeholderTextColor="#9ca3af"
         />
@@ -92,7 +93,7 @@ export default function JoinScreen() {
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {camp && (
           <Pressable onPress={() => router.replace('/camps')} style={styles.signOut}>
-            <Text style={styles.signOutText}>Mano stovyklos</Text>
+            <Text style={styles.signOutText}>Renginiai</Text>
           </Pressable>
         )}
 

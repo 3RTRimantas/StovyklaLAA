@@ -145,15 +145,14 @@ function CampCalendar() {
             </View>
           ) : null}
         </View>
-        <View style={styles.headerTop}>
-          <Text style={styles.inviteCode}>Pakvietimo kodas: {camp.invite_code}</Text>
-          <Pressable onPress={signOut} disabled={signingOut} hitSlop={8}>
+        <View style={styles.signOutRow}>
+          <Pressable accessibilityRole="button" onPress={signOut} disabled={signingOut} hitSlop={8}>
             <Text style={styles.signOut}>{signingOut ? 'Atsijungiama…' : 'Atsijungti'}</Text>
           </Pressable>
         </View>
         <View style={styles.headerActions}>
           <Pressable accessibilityRole="button" onPress={() => router.push('/camps')} style={styles.headerAction}>
-            <Text style={styles.headerActionText}>Mano stovyklos</Text>
+            <Text style={styles.headerActionText}>Renginiai</Text>
           </Pressable>
           {role === 'organizer' && (
             <Pressable accessibilityRole="button" onPress={() => router.push('/organizer')} style={styles.headerAction}>
@@ -323,10 +322,8 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
   },
-  inviteCode: {
-    flex: 1,
-    fontSize: 12,
-    color: '#6b7280',
+  signOutRow: {
+    alignItems: 'flex-end',
     marginTop: 4,
   },
   signOut: {

@@ -11,7 +11,7 @@ export default function CampsScreen() {
   if (!session) return <Redirect href="/login" />;
 
   return (
-    <CampForm title="Mano stovyklos">
+    <CampForm title="Renginiai">
       {membershipError && <CampMessage error>{membershipError}</CampMessage>}
       {membershipError && (
         <CampAction disabled={loading} onPress={() => void refreshMembership().catch(() => {})}>Bandyti dar kartą</CampAction>
