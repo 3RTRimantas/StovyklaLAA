@@ -1,6 +1,6 @@
 # Lietaus vaikų renginiai
 
-Stovyklos veiklų kalendoriaus programėlė (iOS + Android), sukurta su Expo (React Native) ir Supabase.
+Stovyklos veiklų kalendoriaus programėlė, sukurta su Expo (React Native) ir Supabase. Pagrindinės funkcijos išbandytos bandomajame „Android“ APK.
 
 ## Funkcijos (dabartinis etapas)
 
@@ -54,12 +54,20 @@ npx expo-doctor       # konfigūracijos patikra
 
 ## Kiti etapai
 
-- Push primenimai (vakare apie rytojaus veiklas + 30 min prieš veiklą)
-- Žinutės stovyklautojas ↔ organizatoriai
+- Pranešimai apie dalyvio pasirinktas veiklas. Iš vakaro siunčiama rytojaus veiklų suvestinė, likus 30 min. – priminimas apie konkrečią veiklą.
+- Žinutės tarp stovyklautojo ir organizatorių.
+- Smulkius išvaizdos pakeitimus atlikti užbaigus funkcionalumą.
 
 ### Žiniatinklio versija
 
 - Ta pati paskyra ir „Supabase“ duomenys telefone bei naršyklėje. Dalyviai naršyklėje gali priimti pakvietimą, peržiūrėti kalendorių, registruotis į veiklas, matyti savo veiklas, gauti priminimus ir susirašinėti su organizatoriais.
 - Organizatoriai naršyklėje gali valdyti stovyklas, veiklas, dalyvius, pakvietimus ir žinutes. Papildomi įrankiai kompiuteriui apima savaitės kalendorių, veiklų kopijavimą į kitas dienas, kelių veiklų redagavimą ir pakvietimų būsenų peržiūrą.
+- Organizatorius gali įklijuoti el. pašto adresų sąrašą arba jį importuoti iš CSV. Pasirinktai stovyklai sukuriami asmeniniai pakvietimai. Prieš kuriant pakvietimus parodomi negaliojantys ir pasikartojantys adresai.
+- Pakvietimo laiške aiškiai nurodoma, kas ir į kurią stovyklą kviečia, pateikiama prisijungimo nuoroda ir išskirtas pakvietimo kodas. Paskelbus programėlę „Google Play“, į laišką įtraukiama ir jos atsisiuntimo nuoroda.
 - Dalyvių suvestinių filtravimas pagal stovyklą, datą ir veiklą. Bendrų skaičių bei vaikų amžiaus grupių suvestinių eksportas į CSV.
 - Pradžioje pritaikyti dalyvio ekranus naršyklei ir prijungti prisijungimą bei pakvietimus prie HTTPS adreso. Tada plėsti organizatoriaus įrankius. Abiejose versijose taikomos tos pačios stovyklos vaidmenų ir prieigos taisyklės.
+
+### Leidimas
+
+- Pirmajam leidimui ruošiama „Android“ programėlė, skirta „Google Play“.
+- „iOS“ leidimą svarstyti, jei pasitvirtins poreikis ir bus galimybė išbandyti programėlę „iPhone“.
