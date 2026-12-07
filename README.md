@@ -52,6 +52,12 @@ npx expo-doctor       # konfigūracijos patikra
 - Kitą stovyklą pasirink per „Renginiai“. Naują stovyklą gali sukurti paskyra, kuri jau turi organizatoriaus vaidmenį.
 - Pakvietimą sukurk konkrečiam el. paštui ir išsiųsk jį per telefone atidarytą pašto programą. Pakvietimas galioja 7 dienas. Jei pašto programa neatveria nuorodos, gavėjas gali įvesti laiške pateiktą šešių simbolių kodą per „Įvesti pakvietimo kodą“ ir prisijungti su tuo pačiu el. paštu. Anksčiau išsiųstos nuorodos galioja iki jų galiojimo pabaigos.
 
+## Slaptažodžio atkūrimo laiškas
+
+Prijungus siunčiamųjų laiškų tiekėją per „Supabase“ nustatymus `Authentication > Emails > SMTP Settings`, nustatyk siuntėjo vardą „Lietaus vaikų renginiai“ ir naudok patvirtinto organizacijos domeno adresą. Skiltyje `Authentication > Emails > Reset password` įkelk [atkūrimo laiško šabloną](supabase/templates/recovery.html). Laiško tema „Lietaus vaikų renginiai – slaptažodžio atkūrimas“.
+
+Tiekėjo nustatymuose naudok transakcinio pašto srautą ir išjunk atkūrimo nuorodų sekimą.
+
 ## Kiti etapai
 
 - Pranešimai apie dalyvio pasirinktas veiklas. Iš vakaro siunčiama rytojaus veiklų suvestinė, likus 30 min. – priminimas apie konkrečią veiklą.
@@ -65,6 +71,7 @@ npx expo-doctor       # konfigūracijos patikra
 - Organizatorius gali įklijuoti el. pašto adresų sąrašą arba jį importuoti iš CSV. Pasirinktai stovyklai sukuriami asmeniniai pakvietimai. Prieš kuriant pakvietimus parodomi negaliojantys ir pasikartojantys adresai.
 - Pakvietimo laiške aiškiai nurodoma, kas ir į kurią stovyklą kviečia, pateikiama prisijungimo nuoroda ir išskirtas pakvietimo kodas. Paskelbus programėlę „Google Play“, į laišką įtraukiama ir jos atsisiuntimo nuoroda.
 - Dalyvių suvestinių filtravimas pagal stovyklą, datą ir veiklą. Bendrų skaičių bei vaikų amžiaus grupių suvestinių eksportas į CSV.
+- Slaptažodžio atkūrimo laišką nukreipti į HTTPS slaptažodžio keitimo puslapį. Atkūrimui kitame įrenginyje numatyti vienkartinio kodo patvirtinimą tame puslapyje.
 - Pradžioje pritaikyti dalyvio ekranus naršyklei ir prijungti prisijungimą bei pakvietimus prie HTTPS adreso. Tada plėsti organizatoriaus įrankius. Abiejose versijose taikomos tos pačios stovyklos vaidmenų ir prieigos taisyklės.
 
 ### Dalyvių grupės ir „Salesforce“

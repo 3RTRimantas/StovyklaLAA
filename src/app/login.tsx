@@ -151,7 +151,8 @@ export default function LoginScreen() {
       if (Platform.OS !== 'web') {
         prepareNativePkce();
       }
-      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+      const recipient = email.trim();
+      const { error } = await supabase.auth.resetPasswordForEmail(recipient, {
         redirectTo: getAuthRedirectUrl(),
       });
       if (error?.code === 'over_email_send_rate_limit' || error?.code === 'over_request_rate_limit') {
@@ -160,7 +161,10 @@ export default function LoginScreen() {
       if (error) {
         throw new Error('Nepavyko išsiųsti slaptažodžio atkūrimo laiško. Bandykite vėliau.');
       }
-      setNotice('Jei šiuo adresu yra paskyra, patikrinkite el. paštą. Nuorodą atverkite tame pačiame įrenginyje.');
+      const openLink = Platform.OS === 'web'
+        ? 'Nuorodą atverkite toje pačioje naršyklėje, kurioje jos paprašėte.'
+        : 'Nuorodą atverkite tame pačiame įrenginyje, kuriame jos paprašėte.';
+      setNotice(`Jei šiuo adresu yra paskyra, slaptažodžio atkūrimo nuoroda išsiųsta į ${recipient}.\n\n${openLink}`);
     });
 
   const resendConfirmation = () =>
