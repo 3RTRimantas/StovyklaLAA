@@ -8,6 +8,8 @@ import { supabase } from '@/lib/supabase';
 import type { Camp, CampRole } from '@/lib/types';
 import { useSession } from '@/providers/session-provider';
 
+const androidDownloadUrl = process.env.EXPO_PUBLIC_ANDROID_DOWNLOAD_URL?.trim();
+
 export default function InviteOrganizerScreen() {
   const { camp, role, session, loading } = useSession();
   if (loading) return <ActivityIndicator />;
@@ -46,17 +48,24 @@ function InviteComposer({ camp, canInviteOrganizers }: { camp: Camp; canInviteOr
   const subject = `Kvietimas į renginį „${camp.name}“`;
   const body = invitation ? [
     'Sveiki!',
-    `Kviečiame į renginį „${camp.name}“ ${invitation.role === 'organizer' ? 'organizatoriumi' : 'dalyviu'}.`,
-    `Atverk pakvietimą programėlėje „Lietaus vaikų renginiai“ ir prisijunk su ${invitation.email}.\n${Linking.createURL('invite', { queryParams: { token: invitation.token } })}`,
-    `Pakvietimo kodas ${invitation.code}\nJei nuoroda neatsidaro, programėlėje pasirink „Įvesti pakvietimo kodą“.`,
-    'Pakvietimas galioja 7 dienas.',
-  ].join('\n\n') : '';
+    invitation.role === 'organizer'
+      ? `Kviečiame organizuoti renginį „${camp.name}“.`
+      : `Kviečiame dalyvauti renginyje „${camp.name}“.`,
+    `Pakvietimo kodas: ${invitation.code}\nPrisijungimo el. paštas: ${invitation.email}`,
+    androidDownloadUrl?.startsWith('https://')
+      ? `Atsisiųsti „Lietaus vaikų renginius“ („Android“):\n${androidDownloadUrl}`
+      : null,
+    `Atverti pakvietimą programėlėje „Lietaus vaikų renginiai“:\n${Linking.createURL('invite', { queryParams: { token: invitation.token } })}`,
+    'Prisijunkite nurodytu el. pašto adresu. Jei nuoroda neatsidaro, programėlėje pasirinkite „Įvesti pakvietimo kodą“ ir įrašykite laiške pateiktą kodą.',
+    'Pakvietimas galioja 7 dienas nuo sukūrimo.',
+  ].filter(Boolean).join('\n\n') : '';
 
   async function openEmail() {
     if (!invitation) return;
     const recipient = encodeURIComponent(invitation.email).replace('%40', '@');
     try {
-      await Linking.openURL(`mailto:${recipient}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`);
+      const emailBody = body.replace(/\r?\n/g, '\r\n');
+      await Linking.openURL(`mailto:${recipient}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(emailBody)}`);
     } catch {
       setError('Nepavyko atverti pašto programos. Gali bendrinti pakvietimą.');
     }
