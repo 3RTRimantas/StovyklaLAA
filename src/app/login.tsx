@@ -12,7 +12,10 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { CampAction } from '@/components/camp-form';
 import { canUseExpoGoOAuthRedirect, completeAuthRedirect, getAuthRedirectUrl } from '@/lib/redirect';
 import { prepareNativePkce } from '@/lib/native-pkce';
 import { supabase } from '@/lib/supabase';
@@ -21,7 +24,7 @@ import { useSession } from '@/providers/session-provider';
 const isExpoGo = isRunningInExpoGo();
 const useExternalGoogleBrowser = isExpoGo && Platform.OS === 'android';
 const googleNeedsDevelopmentBuild = isExpoGo && !useExternalGoogleBrowser;
-const confirmationNotice = 'Patikrinkite el. paštą. Patvirtinę adresą grįžkite čia ir prisijunkite.';
+const confirmationNotice = 'Jei el. paštas dar nepatvirtintas, patikrinkite gautus laiškus. Jei paskyrą jau turite, prisijunkite turimu slaptažodžiu.';
 
 export default function LoginScreen() {
   const { session, loading: sessionLoading } = useSession();
@@ -34,7 +37,7 @@ export default function LoginScreen() {
 
   if (sessionLoading) {
     return (
-      <View style={styles.container}>
+      <View style={styles.loading}>
         <ActivityIndicator size="large" color="#2f6f4f" />
       </View>
     );
@@ -112,6 +115,9 @@ export default function LoginScreen() {
   const signInWithEmail = () =>
     runAuth(async () => {
       const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+      if (error?.code === 'invalid_credentials') {
+        throw new Error('Patikrinkite el. paštą ir šiai programėlei nustatytą slaptažodį.');
+      }
       if (error?.code === 'email_not_confirmed') {
         throw new Error('Pirmiausia patvirtinkite el. paštą. Jei reikia, išsiųskite naują laišką.');
       }
@@ -127,6 +133,9 @@ export default function LoginScreen() {
         password,
         options: { emailRedirectTo: getAuthRedirectUrl() },
       });
+      if (error?.code === 'user_already_exists' || error?.code === 'email_exists') {
+        throw new Error('Paskyra šiuo el. paštu jau sukurta. Pasirinkite „Prisijungti“.');
+      }
       if (error) {
         throw error;
       }
@@ -148,159 +157,103 @@ export default function LoginScreen() {
       setNotice(confirmationNotice);
     });
 
+  const emailActionDisabled = signingIn || !email.trim() || !password;
+  const resendDisabled = signingIn || !email.trim();
+
   return (
-    <View style={styles.container}>
-      <Text style={styles.emoji}>⛺</Text>
-      <Text style={styles.title}>Lietaus vaikų renginiai</Text>
-      <Text style={styles.subtitle}>Stovyklos veiklų kalendorius</Text>
-
-      {googleNeedsDevelopmentBuild ? (
-        <Text style={styles.notice}>
-          „Google“ prisijungimui „iPhone“ reikia programėlės kūrimo versijos.
-        </Text>
-      ) : (
-        <Pressable
-          style={[styles.button, signingIn && styles.buttonDisabled]}
-          onPress={signInWithGoogle}
-          disabled={signingIn}
-        >
-          <Text style={styles.buttonText}>Prisijungti su Google</Text>
-        </Pressable>
-      )}
-
-      {!emailAuth ? (
-        <Pressable style={styles.linkButton} onPress={() => setEmailAuth(true)}>
-          <Text style={styles.linkText}>arba prisijungti el. paštu</Text>
-        </Pressable>
-      ) : (
-        <View style={styles.emailForm}>
-          <TextInput
-            style={styles.input}
-            value={email}
-            onChangeText={setEmail}
-            placeholder="El. paštas"
-            autoCapitalize="none"
-            autoCorrect={false}
-            keyboardType="email-address"
-            placeholderTextColor="#9ca3af"
-          />
-          <TextInput
-            style={styles.input}
-            value={password}
-            onChangeText={setPassword}
-            placeholder="Slaptažodis (min. 6 simboliai)"
-            secureTextEntry
-            autoCapitalize="none"
-            placeholderTextColor="#9ca3af"
-          />
-          <View style={styles.emailButtons}>
-            <Pressable
-              style={[styles.smallButton, styles.button, { flex: 1 }]}
-              onPress={signInWithEmail}
-              disabled={signingIn || !email.trim() || !password}
-            >
-              <Text style={styles.buttonText}>Prisijungti</Text>
-            </Pressable>
-            <Pressable
-              style={[styles.smallButton, styles.secondaryButton, { flex: 1 }]}
-              onPress={signUpWithEmail}
-              disabled={signingIn || !email.trim() || !password}
-            >
-              <Text style={styles.secondaryButtonText}>Sukurti paskyrą</Text>
-            </Pressable>
+    <SafeAreaView style={styles.safe}>
+      <KeyboardAwareScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.container}
+        keyboardShouldPersistTaps="handled"
+        bottomOffset={16}
+      >
+        <View style={styles.content}>
+          <View style={styles.heading}>
+            <Text accessibilityRole="header" style={styles.title}>Lietaus vaikų renginiai</Text>
+            <Text style={styles.subtitle}>Stovyklos veiklų kalendorius</Text>
           </View>
-          <Pressable
-            style={[styles.resendButton, (signingIn || !email.trim()) && styles.buttonDisabled]}
-            onPress={resendConfirmation}
-            disabled={signingIn || !email.trim()}
-          >
-            <Text style={styles.linkText}>Siųsti patvirtinimo laišką dar kartą</Text>
-          </Pressable>
-        </View>
-      )}
 
-      {signingIn ? <ActivityIndicator color="#2f6f4f" /> : null}
-      {notice ? <Text style={styles.notice}>{notice}</Text> : null}
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-    </View>
+          {googleNeedsDevelopmentBuild ? (
+            <Text style={styles.notice}>
+              „Google“ prisijungimui „iPhone“ reikia programėlės kūrimo versijos.
+            </Text>
+          ) : (
+            <CampAction disabled={signingIn} onPress={signInWithGoogle}>Prisijungti su Google</CampAction>
+          )}
+
+          {emailAuth ? (
+            <View style={styles.emailForm}>
+              <TextInput
+                accessibilityLabel="El. paštas"
+                style={styles.input}
+                value={email}
+                onChangeText={setEmail}
+                placeholder="El. paštas"
+                autoCapitalize="none"
+                autoCorrect={false}
+                keyboardType="email-address"
+                placeholderTextColor="#68736d"
+              />
+              <TextInput
+                accessibilityLabel="Slaptažodis"
+                style={styles.input}
+                value={password}
+                onChangeText={setPassword}
+                placeholder="Slaptažodis (min. 6 simboliai)"
+                secureTextEntry
+                autoCapitalize="none"
+                placeholderTextColor="#68736d"
+              />
+              <CampAction disabled={emailActionDisabled} onPress={signInWithEmail}>Prisijungti</CampAction>
+              <CampAction secondary disabled={emailActionDisabled} onPress={signUpWithEmail}>Sukurti paskyrą</CampAction>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ disabled: resendDisabled }}
+                style={[styles.linkButton, resendDisabled && styles.disabled]}
+                onPress={resendConfirmation}
+                disabled={resendDisabled}
+              >
+                <Text style={styles.linkText}>Siųsti patvirtinimo laišką dar kartą</Text>
+              </Pressable>
+            </View>
+          ) : (
+            <Pressable accessibilityRole="button" style={styles.linkButton} onPress={() => setEmailAuth(true)}>
+              <Text style={styles.linkText}>arba prisijungti el. paštu</Text>
+            </Pressable>
+          )}
+
+          {signingIn && <ActivityIndicator color="#2f6f4f" />}
+          {notice && <Text style={styles.notice}>{notice}</Text>}
+          {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+        </View>
+      </KeyboardAwareScrollView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: '#f7f7f8' },
+  scroll: { flex: 1 },
+  loading: { flex: 1, justifyContent: 'center', backgroundColor: '#f7f7f8' },
   container: {
-    flex: 1,
-    backgroundColor: '#f7f7f8',
+    flexGrow: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 32,
+    paddingHorizontal: 24,
+    paddingVertical: 28,
   },
-  emoji: {
-    fontSize: 64,
-    marginBottom: 12,
-  },
-  title: {
-    textAlign: 'center',
-    fontSize: 28,
-    fontWeight: '700',
-    color: '#1c1c1e',
-  },
-  subtitle: {
-    fontSize: 16,
-    color: '#6b7280',
-    marginTop: 6,
-    marginBottom: 40,
-  },
-  button: {
-    backgroundColor: '#2f6f4f',
-    borderRadius: 12,
-    paddingVertical: 14,
-    paddingHorizontal: 32,
-    minWidth: 240,
-    alignItems: 'center',
-  },
-  buttonDisabled: {
-    opacity: 0.6,
-  },
-  buttonText: {
-    color: '#ffffff',
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  secondaryButton: {
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#2f6f4f',
-  },
-  secondaryButtonText: {
-    color: '#2f6f4f',
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  linkButton: {
-    marginTop: 20,
-  },
-  linkText: {
-    color: '#2f6f4f',
-    fontSize: 14,
-    textDecorationLine: 'underline',
-  },
-  resendButton: {
-    alignSelf: 'center',
-    paddingVertical: 8,
-  },
-  notice: {
-    color: '#4b5563',
-    marginTop: 12,
-    textAlign: 'center',
-    maxWidth: 320,
-  },
-  emailForm: {
-    marginTop: 20,
-    width: '100%',
-    maxWidth: 320,
-    gap: 10,
-  },
+  content: { width: '100%', maxWidth: 360, gap: 16 },
+  heading: { gap: 6, marginBottom: 8 },
+  title: { textAlign: 'center', fontSize: 28, fontWeight: '700', color: '#1c1c1e' },
+  subtitle: { textAlign: 'center', fontSize: 16, color: '#6b7280' },
+  linkButton: { alignSelf: 'center', paddingHorizontal: 8, minHeight: 44, justifyContent: 'center' },
+  linkText: { color: '#2f6f4f', fontSize: 14, textAlign: 'center', textDecorationLine: 'underline' },
+  disabled: { opacity: 0.6 },
+  notice: { color: '#4b5563', textAlign: 'center' },
+  emailForm: { gap: 10 },
   input: {
+    minHeight: 48,
     backgroundColor: '#ffffff',
     borderWidth: 1,
     borderColor: '#d1d5db',
@@ -310,18 +263,5 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: '#1c1c1e',
   },
-  emailButtons: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  smallButton: {
-    minWidth: 0,
-    paddingVertical: 12,
-    paddingHorizontal: 12,
-  },
-  error: {
-    color: '#c0392b',
-    marginTop: 20,
-    textAlign: 'center',
-  },
+  error: { color: '#a12922', textAlign: 'center' },
 });
