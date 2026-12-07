@@ -32,6 +32,7 @@ export default function LoginScreen() {
   const [emailAuth, setEmailAuth] = useState(googleNeedsDevelopmentBuild);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPasswordReset, setShowPasswordReset] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -116,6 +117,7 @@ export default function LoginScreen() {
     runAuth(async () => {
       const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
       if (error?.code === 'invalid_credentials') {
+        setShowPasswordReset(true);
         throw new Error('Patikrinkite el. paštą ir šiai programėlei nustatytą slaptažodį.');
       }
       if (error?.code === 'email_not_confirmed') {
@@ -142,6 +144,23 @@ export default function LoginScreen() {
       if (!data.session) {
         setNotice(confirmationNotice);
       }
+    });
+
+  const resetPassword = () =>
+    runAuth(async () => {
+      if (Platform.OS !== 'web') {
+        prepareNativePkce();
+      }
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: getAuthRedirectUrl(),
+      });
+      if (error?.code === 'over_email_send_rate_limit' || error?.code === 'over_request_rate_limit') {
+        throw new Error('Per daug užklausų. Pabandykite po kelių minučių.');
+      }
+      if (error) {
+        throw new Error('Nepavyko išsiųsti slaptažodžio atkūrimo laiško. Bandykite vėliau.');
+      }
+      setNotice('Jei šiuo adresu yra paskyra, patikrinkite el. paštą. Nuorodą atverkite tame pačiame įrenginyje.');
     });
 
   const resendConfirmation = () =>
@@ -188,7 +207,13 @@ export default function LoginScreen() {
                 accessibilityLabel="El. paštas"
                 style={styles.input}
                 value={email}
-                onChangeText={setEmail}
+                onChangeText={(value) => {
+                  setEmail(value);
+                  setShowPasswordReset(false);
+                  setError(null);
+                  setNotice(null);
+                }}
+                editable={!signingIn}
                 placeholder="El. paštas"
                 autoCapitalize="none"
                 autoCorrect={false}
@@ -226,6 +251,18 @@ export default function LoginScreen() {
           {signingIn && <ActivityIndicator color="#2f6f4f" />}
           {notice && <Text style={styles.notice}>{notice}</Text>}
           {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+          {showPasswordReset && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityHint="Siunčia slaptažodžio atkūrimo laišką į įvestą el. paštą"
+              accessibilityState={{ disabled: resendDisabled }}
+              style={[styles.linkButton, resendDisabled && styles.disabled]}
+              onPress={resetPassword}
+              disabled={resendDisabled}
+            >
+              <Text style={styles.linkText}>Pamiršau slaptažodį</Text>
+            </Pressable>
+          )}
         </View>
       </KeyboardAwareScrollView>
     </SafeAreaView>
