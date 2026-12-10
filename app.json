@@ -40,6 +40,13 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 120
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "defaultChannel": "activity-reminders",
+          "color": "#2f6f4f"
+        }
       ]
     ],
     "experiments": {

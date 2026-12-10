@@ -58,9 +58,13 @@ Prijungus siunčiamųjų laiškų tiekėją per „Supabase“ nustatymus `Authe
 
 Tiekėjo nustatymuose naudok transakcinio pašto srautą ir išjunk atkūrimo nuorodų sekimą.
 
-## Kiti etapai
+## Veiklų priminimai
 
-- Pranešimai apie dalyvio pasirinktas veiklas. Iš vakaro siunčiama rytojaus veiklų suvestinė, likus 30 min. – priminimas apie konkrečią veiklą.
+„Android“ kalendoriuje pasirink „Priminimai“ → „Įjungti priminimus“ ir suteik leidimą rodyti pranešimus. Gaunami priminimai apie veiklas, pažymėtas „Dalyvausiu“. Rytojaus suvestinė siunčiama 20:00 Lietuvos laiku, o atskiras priminimas – likus 30 min.
+
+Paleisk migraciją `0006_activity_push_reminders.sql`. Ji įjungia „Supabase Cron“ užduotį ir „Expo Push Service“ siuntimą. „Firebase“ projekto „Android“ programėlės identifikatorius turi būti `lt.stovyklalaa.app`. „Expo“ kūrimo aplinkoje naudok `GOOGLE_SERVICES_JSON` failo kintamąjį su programėlės `google-services.json`. To paties „Firebase“ projekto FCM V1 paslaugos paskyros raktas pridedamas „Expo“ projekto „Android“ skiltyje **Credentials**. Sukurk naują bandomąjį APK ir patikrink pranešimo gavimą įrenginyje.
+
+## Vėlesni darbai
 - Žinutės tarp stovyklautojo ir organizatorių.
 - Smulkius išvaizdos pakeitimus atlikti užbaigus funkcionalumą.
 

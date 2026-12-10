@@ -154,6 +154,9 @@ function CampCalendar() {
           <Pressable accessibilityRole="button" onPress={() => router.push('/camps')} style={styles.headerAction}>
             <Text style={styles.headerActionText}>Renginiai</Text>
           </Pressable>
+          <Pressable accessibilityRole="button" onPress={() => router.push('/reminders')} style={styles.headerAction}>
+            <Text style={styles.headerActionText}>Priminimai</Text>
+          </Pressable>
           {role === 'organizer' && (
             <Pressable accessibilityRole="button" onPress={() => router.push('/organizer')} style={styles.headerAction}>
               <Text style={styles.headerActionText}>Organizatoriaus sritis</Text>
