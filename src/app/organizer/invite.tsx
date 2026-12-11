@@ -1,7 +1,7 @@
 import * as Linking from 'expo-linking';
 import { Redirect } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 
 import { CampAction, CampField, CampForm, CampMessage, campErrorMessage } from '@/components/camp-form';
 import { supabase } from '@/lib/supabase';
@@ -22,6 +22,7 @@ function InviteComposer({ camp, canInviteOrganizers }: { camp: Camp; canInviteOr
   const [role, setRole] = useState<CampRole>('participant');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
   const [invitation, setInvitation] = useState<{ token: string; code: string; email: string; role: CampRole } | null>(null);
 
   async function createInvite() {
@@ -32,6 +33,7 @@ function InviteComposer({ camp, canInviteOrganizers }: { camp: Camp; canInviteOr
     }
     setSaving(true);
     setError(null);
+    setCopied(false);
     try {
       const { data, error } = await supabase.rpc('create_camp_invite_with_code', {
         p_camp_id: camp.id, p_email: recipient, p_role: role,
@@ -46,17 +48,21 @@ function InviteComposer({ camp, canInviteOrganizers }: { camp: Camp; canInviteOr
   }
 
   const subject = `Kvietimas į renginį „${camp.name}“`;
+  const webInvitation = invitation ? `https://event.abuklik.lt/invite?token=${encodeURIComponent(invitation.token)}` : '';
   const body = invitation ? [
     'Sveiki!',
     invitation.role === 'organizer'
       ? `Kviečiame organizuoti renginį „${camp.name}“.`
       : `Kviečiame dalyvauti renginyje „${camp.name}“.`,
     `Pakvietimo kodas: ${invitation.code}\nPrisijungimo el. paštas: ${invitation.email}`,
+    `Atverti pakvietimą naršyklėje:\n${webInvitation}`,
     androidDownloadUrl?.startsWith('https://')
       ? `Atsisiųsti „Lietaus vaikų renginius“ („Android“):\n${androidDownloadUrl}`
       : null,
-    `Atverti pakvietimą programėlėje „Lietaus vaikų renginiai“:\n${Linking.createURL('invite', { queryParams: { token: invitation.token } })}`,
-    'Prisijunkite nurodytu el. pašto adresu. Jei nuoroda neatsidaro, programėlėje pasirinkite „Įvesti pakvietimo kodą“ ir įrašykite laiške pateiktą kodą.',
+    Platform.OS !== 'web'
+      ? `Atverti pakvietimą programėlėje „Lietaus vaikų renginiai“:\n${Linking.createURL('invite', { queryParams: { token: invitation.token } })}`
+      : null,
+    'Prisijunkite nurodytu el. pašto adresu. Kodą galima įvesti svetainėje arba programėlėje.',
     'Pakvietimas galioja 7 dienas nuo sukūrimo.',
   ].filter(Boolean).join('\n\n') : '';
 
@@ -73,6 +79,11 @@ function InviteComposer({ camp, canInviteOrganizers }: { camp: Camp; canInviteOr
 
   async function shareInvite() {
     try {
+      if (Platform.OS === 'web') {
+        await navigator.clipboard.writeText(`${subject}\n\n${body}`);
+        setCopied(true);
+        return;
+      }
       await Share.share({ title: subject, message: body });
     } catch {
       setError('Nepavyko bendrinti pakvietimo. Gali atverti el. laišką.');
@@ -85,7 +96,8 @@ function InviteComposer({ camp, canInviteOrganizers }: { camp: Camp; canInviteOr
         <>
           <CampMessage>{`Pakvietimas paruoštas. Gavėjas ${invitation.email}.`}</CampMessage>
           <CampAction onPress={openEmail}>Atverti el. laišką</CampAction>
-          <CampAction secondary onPress={shareInvite}>Bendrinti pakvietimą</CampAction>
+          <CampAction secondary onPress={shareInvite}>{Platform.OS === 'web' ? 'Kopijuoti pakvietimą' : 'Bendrinti pakvietimą'}</CampAction>
+          {copied && <CampMessage>Pakvietimas nukopijuotas.</CampMessage>}
           <CampAction secondary onPress={() => { setInvitation(null); setEmail(''); setError(null); }}>Kurti kitą pakvietimą</CampAction>
         </>
       ) : (

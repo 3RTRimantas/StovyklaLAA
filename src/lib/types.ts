@@ -22,6 +22,26 @@ export interface CampMember {
   role: CampRole;
 }
 
+export interface CampGroup {
+  id: string;
+  name: string;
+}
+
+export interface CampParticipant {
+  user_id: string;
+  display_name: string;
+  email: string | null;
+  group_id: string | null;
+  last_message_at: string | null;
+}
+
+export interface CampMessageEntry {
+  id: string;
+  sender_id: string;
+  body: string;
+  sent_at: string;
+}
+
 export interface Activity {
   id: string;
   camp_id: string;

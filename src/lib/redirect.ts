@@ -1,8 +1,12 @@
 import * as Linking from 'expo-linking';
+import { Platform } from 'react-native';
 
 import { supabase } from './supabase';
 
 export function getAuthRedirectUrl(): string {
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    return new URL('/auth/callback', window.location.origin).href;
+  }
   return Linking.createURL('auth/callback');
 }
 

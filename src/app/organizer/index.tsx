@@ -1,6 +1,6 @@
 import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
 
 import { CampAction, CampForm, CampMessage } from '@/components/camp-form';
 import { supabase } from '@/lib/supabase';
@@ -40,6 +40,11 @@ export default function OrganizerScreen() {
         Kurti kitą stovyklą
       </CampAction>
       <CampAction secondary onPress={() => router.push('/organizer/invite')}>Kviesti el. paštu</CampAction>
+      {Platform.OS === 'web' && (
+        <CampAction secondary onPress={() => router.push('/organizer/invite-import')}>Importuoti pakvietimus</CampAction>
+      )}
+      <CampAction secondary onPress={() => router.push('/organizer/groups')}>Dalyvių grupės</CampAction>
+      <CampAction secondary onPress={() => router.push('/camp/messages')}>Dalyvių žinutės</CampAction>
       <Text accessibilityRole="header" style={styles.heading}>Stovyklos nariai</Text>
       {roster.campId !== campId ? <ActivityIndicator /> : roster.members === null ? (
         <CampMessage error>Nepavyko įkelti stovyklos narių.</CampMessage>

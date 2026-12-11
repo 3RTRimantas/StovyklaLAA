@@ -64,24 +64,28 @@ Tiekėjo nustatymuose naudok transakcinio pašto srautą ir išjunk atkūrimo nu
 
 Paleisk migraciją `0006_activity_push_reminders.sql`. Ji įjungia „Supabase Cron“ užduotį ir „Expo Push Service“ siuntimą. „Firebase“ projekto „Android“ programėlės identifikatorius turi būti `lt.stovyklalaa.app`. „Expo“ kūrimo aplinkoje naudok `GOOGLE_SERVICES_JSON` failo kintamąjį su programėlės `google-services.json`. To paties „Firebase“ projekto FCM V1 paslaugos paskyros raktas pridedamas „Expo“ projekto „Android“ skiltyje **Credentials**. Sukurk naują bandomąjį APK ir patikrink pranešimo gavimą įrenginyje.
 
-## Vėlesni darbai
-- Žinutės tarp stovyklautojo ir organizatorių.
-- Smulkius išvaizdos pakeitimus atlikti užbaigus funkcionalumą.
+## Žiniatinklio diegimas
 
-### Žiniatinklio versija
+- [Renginių portalas](https://event.abuklik.lt) iš tų pačių „Expo“ maršrutų naudoja tą patį „Supabase“ URL ir viešą `anon` arba `publishable` raktą kaip Android. Naudok `.env.example` kintamuosius kūrimo aplinkoje. Paslapčių nedėk į `EXPO_PUBLIC_*` kintamuosius.
+- `npm run build:web` paruošia `dist/` su „Hostinger“ perrašymo taisykle tiesioginėms `/auth/callback`, `/invite` ir veiklų nuorodoms. Į `event.abuklik.lt` įkelk tik `dist/` turinį.
+- „Supabase“ skiltyje **Authentication → URL Configuration** nustatyk `https://event.abuklik.lt` kaip **Site URL** ir pridėk `https://event.abuklik.lt/auth/callback` į **Redirect URLs**. Sąraše palik Android adresą `stovykla://auth/callback` arba jau naudojamą `stovykla://**`. Vietiniam naršyklės testui atskirai pridėk tikslų vietinį grįžimo adresą.
+- Veikiančiame „Supabase“ projekte pritaikyk tik dar netaikytas `supabase/migrations/` migracijas. Migracijos `0007` ir `0008` prideda grupes, privačius pokalbius ir pakvietimų siuntimo būseną. `supabase/tests/event_portal.sql` testinėje duomenų bazėje patikrina dalyvio ir organizatoriaus prieigą, registracijos suvestinę, grupės keitimą, žinučių privatumą ir pakvietimų kodus. Testo įrašai atšaukiami su `ROLLBACK`.
 
-- Ta pati paskyra ir „Supabase“ duomenys telefone bei naršyklėje. Dalyviai naršyklėje gali priimti pakvietimą, peržiūrėti kalendorių, registruotis į veiklas, matyti savo veiklas, gauti priminimus ir susirašinėti su organizatoriais.
-- Organizatoriai naršyklėje gali valdyti stovyklas, veiklas, dalyvius, pakvietimus ir žinutes. Papildomi įrankiai kompiuteriui apima savaitės kalendorių, veiklų kopijavimą į kitas dienas, kelių veiklų redagavimą ir pakvietimų būsenų peržiūrą.
-- Organizatorius gali įklijuoti el. pašto adresų sąrašą arba jį importuoti iš CSV. Pasirinktai stovyklai sukuriami asmeniniai pakvietimai. Prieš kuriant pakvietimus parodomi negaliojantys ir pasikartojantys adresai.
-- Pakvietimo laiške aiškiai nurodoma, kas ir į kurią stovyklą kviečia, pateikiama prisijungimo nuoroda ir išskirtas pakvietimo kodas. Atsisiuntimo nuoroda į laišką įtraukiama, kai programėlės kūrimo aplinkoje nustatytas `EXPO_PUBLIC_ANDROID_DOWNLOAD_URL` su „Google Play“ arba bandomosios „Android“ versijos HTTPS adresu.
-- Dalyvių suvestinių filtravimas pagal stovyklą, datą ir veiklą. Bendrų skaičių bei vaikų amžiaus grupių suvestinių eksportas į CSV.
-- Slaptažodžio atkūrimo laišką nukreipti į HTTPS slaptažodžio keitimo puslapį. Atkūrimui kitame įrenginyje numatyti vienkartinio kodo patvirtinimą tame puslapyje.
-- Pradžioje pritaikyti dalyvio ekranus naršyklei ir prijungti prisijungimą bei pakvietimus prie HTTPS adreso. Tada plėsti organizatoriaus įrankius. Abiejose versijose taikomos tos pačios stovyklos vaidmenų ir prieigos taisyklės.
+### Pakvietimai
+
+- Organizatorius naršyklėje gali peržiūrėti įklijuotą adresų sąrašą arba UTF-8 CSV ir pamatyti netinkamus adresus bei dublikatus. Kelių stulpelių CSV adreso stulpelio antraštė turi būti `email` arba `El. paštas`. Vieną pakvietimą galima paruošti ir atverti savo pašto programoje.
+- Automatiniam siuntimui tame pačiame „Supabase“ projekte įdiek `send-event-invites` iš `supabase/functions/`. Jei diegi CLI, naudok `supabase functions deploy send-event-invites --project-ref <projekto-id> --no-verify-jwt`. Funkcija pati patikrina sesiją per „Supabase Auth“ ir organizatoriaus vaidmenį konkrečiame renginyje, todėl ji veikia ir su asimetriniais JWT raktais.
+- „Supabase“ **Edge Function Secrets** nustatyk `RESEND_API_KEY` ir `INVITE_FROM` su patvirtintu siuntėjo domenu. `EVENT_WEB_URL` pagal nutylėjimą yra `https://event.abuklik.lt`. Paskelbus Android programėlę, nustatyk `ANDROID_DOWNLOAD_URL` funkcijai ir `EXPO_PUBLIC_ANDROID_DOWNLOAD_URL` abiejų klientų kūrimui.
 
 ### Dalyvių grupės ir „Salesforce“
 
-- Organizatoriai žiniatinklyje mato į renginį užsiregistravusias šeimas ir gali jas paskirstyti į grupes.
-- Vėliau prijungti pasirašytos sutarties įvykį iš esamo „Salesforce“ proceso. Perduoti sutarties ir renginio identifikatorius, kontaktinį el. paštą, suaugusiųjų ir vaikų skaičius bei vaikų amžių. Pakartotinis to paties sutarties įvykio perdavimas atnaujina registraciją.
+- Organizatoriai mato renginio dalyvius ir gali juos skirstyti į grupes. Vienas dalyvis turi vieną grupę tame renginyje. Dalyvis ir organizatorius mato to paties renginio privatų pokalbį abiejose versijose.
+- „Salesforce“ importui numatytas pasirašytos sutarties įvykis su sutarties ir renginio identifikatoriais, kontaktiniu el. paštu, suaugusiųjų ir vaikų skaičiais bei vaikų amžiais. Renginio ir sutarties identifikatorių pora bus atnaujinimo raktas. Importuota sutartis nekeis organizatoriaus rankiniu būdu paskirtos grupės ir automatiškai neregistruos šeimos į atskiras veiklas.
+
+### Vėlesni darbai
+
+- Savaitės kalendorius, veiklų kopijavimas ir kelių veiklų redagavimas.
+- Suvestinių eksportas į CSV ir slaptažodžio atkūrimas kitame įrenginyje.
 
 ### Leidimas
 

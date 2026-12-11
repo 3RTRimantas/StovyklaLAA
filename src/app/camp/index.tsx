@@ -3,6 +3,7 @@ import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import {
   FlatList,
   Image,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -101,7 +102,12 @@ function CampCalendar() {
   useFocusEffect(
     useCallback(() => {
       void load();
-      return () => { loadVersion.current++; };
+      const onFocus = () => { void load(); };
+      if (Platform.OS === 'web') window.addEventListener('focus', onFocus);
+      return () => {
+        loadVersion.current++;
+        if (Platform.OS === 'web') window.removeEventListener('focus', onFocus);
+      };
     }, [load])
   );
 
@@ -154,9 +160,20 @@ function CampCalendar() {
           <Pressable accessibilityRole="button" onPress={() => router.push('/camps')} style={styles.headerAction}>
             <Text style={styles.headerActionText}>Renginiai</Text>
           </Pressable>
-          <Pressable accessibilityRole="button" onPress={() => router.push('/reminders')} style={styles.headerAction}>
-            <Text style={styles.headerActionText}>Priminimai</Text>
-          </Pressable>
+          {role === 'participant' && (
+            <Pressable accessibilityRole="button" onPress={() => router.push('/camp/messages')} style={styles.headerAction}>
+              <Text style={styles.headerActionText}>Žinutės organizatoriams</Text>
+            </Pressable>
+          )}
+          {Platform.OS === 'web' ? (
+            <Pressable accessibilityRole="button" onPress={load} disabled={refreshing} style={styles.headerAction}>
+              <Text style={styles.headerActionText}>{refreshing ? 'Atnaujinama…' : 'Atnaujinti kalendorių'}</Text>
+            </Pressable>
+          ) : (
+            <Pressable accessibilityRole="button" onPress={() => router.push('/reminders')} style={styles.headerAction}>
+              <Text style={styles.headerActionText}>Priminimai</Text>
+            </Pressable>
+          )}
           {role === 'organizer' && (
             <Pressable accessibilityRole="button" onPress={() => router.push('/organizer')} style={styles.headerAction}>
               <Text style={styles.headerActionText}>Organizatoriaus sritis</Text>
@@ -278,6 +295,9 @@ function CampCalendar() {
 const styles = StyleSheet.create({
   safe: {
     flex: 1,
+    width: '100%',
+    maxWidth: 960,
+    alignSelf: 'center',
     backgroundColor: '#f7f7f8',
   },
   header: {
