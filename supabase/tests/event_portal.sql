@@ -1,0 +1,134 @@
+-- Run against an isolated Supabase database after applying the migrations.
+begin;
+
+create function pg_temp.check_portal(p_condition boolean, p_description text) returns void
+language plpgsql as $$
+begin
+  if p_condition is distinct from true then raise exception 'Portal check failed: %', p_description; end if;
+end;
+$$;
+
+create function pg_temp.check_denied(p_sql text, p_description text) returns void
+language plpgsql as $$
+begin
+  begin
+    execute p_sql;
+  exception when insufficient_privilege or raise_exception then
+    return;
+  end;
+  raise exception 'Unexpected access: %', p_description;
+end;
+$$;
+
+insert into auth.users(id, email, email_confirmed_at, raw_user_meta_data)
+values ('11000000-0000-4000-8000-000000000001', 'owner@example.test', now(), '{}'),
+       ('11000000-0000-4000-8000-000000000002', 'attendee@example.test', now(), '{}'),
+       ('11000000-0000-4000-8000-000000000003', 'other@example.test', now(), '{}'),
+       ('11000000-0000-4000-8000-000000000004', 'second-owner@example.test', now(), '{}'),
+       ('11000000-0000-4000-8000-000000000005', 'co-organizer@example.test', now(), '{}');
+
+insert into public.camps(id, name, starts_on, ends_on, created_by)
+values ('21000000-0000-4000-8000-000000000001', 'Pirmas testinis renginys', '2027-07-01', '2027-07-02', '11000000-0000-4000-8000-000000000001'),
+       ('21000000-0000-4000-8000-000000000002', 'Antras testinis renginys', '2027-07-01', '2027-07-02', '11000000-0000-4000-8000-000000000004');
+
+insert into public.camp_members(camp_id, user_id, role)
+values ('21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000001', 'organizer'),
+       ('21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000002', 'participant'),
+       ('21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000003', 'participant'),
+       ('21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000004', 'participant'),
+       ('21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000005', 'organizer'),
+       ('21000000-0000-4000-8000-000000000002', '11000000-0000-4000-8000-000000000004', 'organizer');
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000001', true);
+select public.save_camp_activity('21000000-0000-4000-8000-000000000001', '31000000-0000-4000-8000-000000000001',
+  'Bandoma veikla', 'Salė', 'Aprašymas', '2027-07-01 10:00', '2027-07-01 11:00', null);
+select public.save_camp_activity('21000000-0000-4000-8000-000000000001', '31000000-0000-4000-8000-000000000001',
+  'Atnaujinta veikla', 'Salė', 'Aprašymas', '2027-07-01 10:00', '2027-07-01 11:00', null);
+insert into public.camp_groups(id, camp_id, name) values
+  ('41000000-0000-4000-8000-000000000001', '21000000-0000-4000-8000-000000000001', 'A'),
+  ('41000000-0000-4000-8000-000000000002', '21000000-0000-4000-8000-000000000001', 'B');
+select public.assign_camp_group('21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000002', '41000000-0000-4000-8000-000000000001');
+select public.assign_camp_group('21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000002', '41000000-0000-4000-8000-000000000002');
+select pg_temp.check_portal((select count(*) = 1 and bool_and(group_id = '41000000-0000-4000-8000-000000000002')
+  from public.camp_group_members), 'move between groups');
+select set_config('app.portal_test_code', code, true), set_config('app.portal_test_token', token, true)
+  from public.create_camp_invite_with_code('21000000-0000-4000-8000-000000000001', 'other@example.test', 'participant');
+
+select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000002', true);
+select pg_temp.check_portal((select title = 'Atnaujinta veikla' from public.activities), 'participant sees the organizer change');
+select pg_temp.check_portal((select count(*) = 1 from public.camp_members), 'participant sees own membership only');
+select pg_temp.check_portal((select count(*) = 0 from public.camp_groups), 'participant cannot read groups');
+select pg_temp.check_denied($sql$insert into public.camp_groups(camp_id, name) values
+  ('21000000-0000-4000-8000-000000000001', 'Negalima')$sql$, 'participant cannot create a group');
+select pg_temp.check_denied($sql$select public.list_camp_participants('21000000-0000-4000-8000-000000000001')$sql$, 'participant cannot read organizer roster');
+select pg_temp.check_denied($sql$select public.list_activity_registrations('31000000-0000-4000-8000-000000000001')$sql$, 'participant cannot read private counts');
+select pg_temp.check_denied($sql$select public.prepare_camp_invite_delivery('21000000-0000-4000-8000-000000000001', 'test@example.test', 'participant')$sql$, 'participant cannot prepare bulk mail');
+select pg_temp.check_denied($sql$select public.accept_camp_invite_code(current_setting('app.portal_test_code'))$sql$, 'participant cannot claim someone else’s invite');
+select pg_temp.check_portal((select people_count = 5 and child_ages = array[6, 12, 17] from public.save_my_activity_registration(
+  '31000000-0000-4000-8000-000000000001', 'going', 2, array[6, 12, 17])), 'RSVP uses the shared calendar row and exact ages');
+select pg_temp.check_portal((select count(*) = 1 from public.participation where status = 'going'), 'registered activity is in My Activities');
+select public.send_camp_message('21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000002',
+  '51000000-0000-4000-8000-000000000001', 'Bandoma žinutė');
+select public.send_camp_message('21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000002',
+  '51000000-0000-4000-8000-000000000001', 'Bandoma žinutė');
+select pg_temp.check_portal((select count(*) = 1 from public.messages), 'message retries are idempotent');
+
+select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000004', true);
+select pg_temp.check_denied($sql$select public.get_activity_attendance_summary('31000000-0000-4000-8000-000000000001')$sql$, 'organizer is a participant in the other event');
+select pg_temp.check_denied($sql$select public.assign_camp_group('21000000-0000-4000-8000-000000000001',
+  '11000000-0000-4000-8000-000000000002', '41000000-0000-4000-8000-000000000001')$sql$, 'organizer cannot assign a participant in another event');
+select pg_temp.check_portal((select count(*) = 0 from public.messages), 'organizer cannot read a different event thread');
+
+select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000001', true);
+select pg_temp.check_portal((select total_people = 5 and adult_count = 2 and children_0_6 = 1
+  and children_7_12 = 1 and children_13_17 = 1 from public.get_activity_attendance_summary('31000000-0000-4000-8000-000000000001')),
+  'organizer sees correct groups and counts');
+select pg_temp.check_portal((select email = 'attendee@example.test' and adult_count = 2 and child_count = 3
+  from public.list_activity_registrations('31000000-0000-4000-8000-000000000001')), 'organizer sees the attendee email and count');
+select public.send_camp_message('21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000002',
+  '51000000-0000-4000-8000-000000000002', 'Bandomas atsakymas');
+select pg_temp.check_portal((select last_message_at is not null from public.list_camp_participants('21000000-0000-4000-8000-000000000001')
+  where email = 'attendee@example.test'), 'organizer sees recent conversations');
+select pg_temp.check_portal((select code ~ '^[A-Z2-9]{6}$' and not already_sent from public.prepare_camp_invite_delivery(
+  '21000000-0000-4000-8000-000000000001', 'other@example.test', 'participant')), 'bulk prepare reuses the shared short code');
+select pg_temp.check_portal((select count(*) = 1 from public.invites where email = 'other@example.test'), 'invite retry does not duplicate the invite row');
+select pg_temp.check_portal((select code ~ '^[A-Z2-9]{6}$' from public.prepare_camp_invite_delivery(
+  '21000000-0000-4000-8000-000000000001', 'new-organizer@example.test', 'organizer')), 'event owner can prepare a single organizer invite');
+select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000005', true);
+select pg_temp.check_denied($sql$select public.prepare_camp_invite_delivery(
+  '21000000-0000-4000-8000-000000000001', 'new-organizer@example.test', 'organizer')$sql$, 'co-organizer cannot prepare an organizer invite');
+select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000001', true);
+
+select set_config('app.portal_test_invite_id', id::text, true) from public.invites where email = 'other@example.test';
+select pg_temp.check_denied($sql$select public.claim_camp_invite_smtp_delivery(
+  current_setting('app.portal_test_invite_id')::uuid, '61000000-0000-4000-8000-000000000001')$sql$, 'organizer cannot claim SMTP delivery directly');
+
+set local role service_role;
+select pg_temp.check_portal(public.claim_camp_invite_smtp_delivery(
+  current_setting('app.portal_test_invite_id')::uuid, '61000000-0000-4000-8000-000000000001'), 'service claims an unattempted SMTP delivery');
+select pg_temp.check_portal(not public.claim_camp_invite_smtp_delivery(
+  current_setting('app.portal_test_invite_id')::uuid, '61000000-0000-4000-8000-000000000002'), 'uncertain or in-progress delivery cannot be sent again');
+select pg_temp.check_portal(not public.finish_camp_invite_smtp_delivery(
+  current_setting('app.portal_test_invite_id')::uuid, '61000000-0000-4000-8000-000000000002', false), 'only the matching request can release a claim');
+select pg_temp.check_portal(public.finish_camp_invite_smtp_delivery(
+  current_setting('app.portal_test_invite_id')::uuid, '61000000-0000-4000-8000-000000000001', false), 'explicit SMTP rejection allows a retry');
+select pg_temp.check_portal(public.claim_camp_invite_smtp_delivery(
+  current_setting('app.portal_test_invite_id')::uuid, '61000000-0000-4000-8000-000000000002'), 'rejected delivery can be reclaimed');
+select pg_temp.check_portal(public.finish_camp_invite_smtp_delivery(
+  current_setting('app.portal_test_invite_id')::uuid, '61000000-0000-4000-8000-000000000002', true), 'SMTP acceptance is saved');
+select pg_temp.check_portal(not public.claim_camp_invite_smtp_delivery(
+  current_setting('app.portal_test_invite_id')::uuid, '61000000-0000-4000-8000-000000000001'), 'sent invite does not get resent');
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000002', true);
+select pg_temp.check_portal((select count(*) = 2 from public.messages), 'participant can see the organizer reply');
+select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000003', true);
+select pg_temp.check_portal(public.accept_camp_invite_code(current_setting('app.portal_test_code')) =
+  '21000000-0000-4000-8000-000000000001', 'correct participant can redeem the short code');
+select pg_temp.check_portal(public.accept_camp_invite(current_setting('app.portal_test_token')) =
+  '21000000-0000-4000-8000-000000000001', 'the matching manual code and link are interchangeable');
+select pg_temp.check_portal((select count(*) = 0 from public.messages), 'other participant cannot see the conversation');
+select pg_temp.check_portal((select count(*) = 0 from public.participation), 'other participant cannot see the RSVP');
+
+rollback;

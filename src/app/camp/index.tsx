@@ -1,7 +1,9 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import {
   FlatList,
+  Image,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -11,21 +13,37 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { resolveActivityPhotos } from '@/lib/activity-photos';
 import { campDays, formatDayLabel, formatDayShort, formatTimeRange, toDayKey } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
 import type { Activity, Participation } from '@/lib/types';
 import { useSession } from '@/providers/session-provider';
 
+const activityFilters = [
+  { value: 'all', label: 'Visos veiklos' },
+  { value: 'going', label: 'Mano veiklos' },
+] as const;
+
 export default function CampScreen() {
+  const { session, camp } = useSession();
+  if (!camp || !session) return <Redirect href="/" />;
+  return <CampCalendar key={`${session.user.id}:${camp.id}`} />;
+}
+
+function CampCalendar() {
   const { session, camp, role } = useSession();
   const router = useRouter();
   const [activities, setActivities] = useState<Activity[]>([]);
+  const [images, setImages] = useState(new Map<string, string>());
   const [goingIds, setGoingIds] = useState<Set<string>>(new Set());
+  const [filter, setFilter] = useState<(typeof activityFilters)[number]['value']>('all');
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
+  const loadVersion = useRef(0);
 
   const days = camp ? campDays(camp.starts_on, camp.ends_on) : [];
 
@@ -33,46 +51,63 @@ export default function CampScreen() {
     if (!camp || !session) {
       return;
     }
+    const version = ++loadVersion.current;
     setRefreshing(true);
-    const { data: activitiesData } = await supabase
-      .from('activities')
-      .select('id, camp_id, title, location, starts_at, ends_at, description, image_url')
-      .eq('camp_id', camp.id)
-      .order('starts_at');
-    const { data: participationData } = await supabase
-      .from('participation')
-      .select('activity_id, status')
-      .eq('user_id', session.user.id)
-      .eq('status', 'going');
+    setLoadError(false);
+    try {
+      const [calendarResult, participationResult] = await Promise.all([
+        supabase
+          .from('activities')
+          .select('id, camp_id, title, location, starts_at, ends_at, description, image_url')
+          .eq('camp_id', camp.id)
+          .order('starts_at'),
+        supabase
+          .from('participation')
+          .select('activity_id, activities!inner(camp_id)')
+          .eq('user_id', session.user.id)
+          .eq('status', 'going')
+          .eq('activities.camp_id', camp.id),
+      ]);
+      if (calendarResult.error) throw calendarResult.error;
 
-    const list = (activitiesData as Activity[]) ?? [];
-    setActivities(list);
-    setGoingIds(
-      new Set(
-        ((participationData ?? []) as Pick<Participation, 'activity_id'>[]).map(
-          (p) => p.activity_id
-        )
-      )
-    );
-    setLoading(false);
-    setRefreshing(false);
+      const list = (calendarResult.data as Activity[]) ?? [];
+      const photos = await resolveActivityPhotos(list.map(({ image_url }) => image_url));
+      if (version !== loadVersion.current) return;
 
-    setSelectedDay((current) => {
-      const days = campDays(camp.starts_on, camp.ends_on);
-      if (current && days.includes(current)) {
-        return current;
+      setActivities(list);
+      setImages(photos);
+      if (participationResult.error) {
+        setLoadError(true);
+      } else {
+        setGoingIds(new Set(
+          ((participationResult.data ?? []) as Pick<Participation, 'activity_id'>[]).map((p) => p.activity_id)
+        ));
       }
-      const today = toDayKey(new Date().toISOString());
-      if (days.includes(today)) {
-        return today;
+      setSelectedDay((current) => {
+        const availableDays = campDays(camp.starts_on, camp.ends_on);
+        if (current && availableDays.includes(current)) return current;
+        const today = toDayKey(new Date().toISOString());
+        return availableDays.includes(today) ? today : availableDays[0] ?? null;
+      });
+    } catch {
+      if (version === loadVersion.current) setLoadError(true);
+    } finally {
+      if (version === loadVersion.current) {
+        setLoading(false);
+        setRefreshing(false);
       }
-      return days[0] ?? null;
-    });
+    }
   }, [camp, session]);
 
   useFocusEffect(
     useCallback(() => {
-      load();
+      void load();
+      const onFocus = () => { void load(); };
+      if (Platform.OS === 'web') window.addEventListener('focus', onFocus);
+      return () => {
+        loadVersion.current++;
+        if (Platform.OS === 'web') window.removeEventListener('focus', onFocus);
+      };
     }, [load])
   );
 
@@ -80,9 +115,15 @@ export default function CampScreen() {
     return <Redirect href="/" />;
   }
 
-  const dayActivities = selectedDay
-    ? activities.filter((a) => toDayKey(a.starts_at) === selectedDay)
-    : [];
+  const goingDays = new Set(activities
+    .filter(({ id }) => goingIds.has(id))
+    .map(({ starts_at }) => toDayKey(starts_at)));
+  const dayActivities = activities.filter(
+    ({ id, starts_at }) => (filter === 'all' || goingIds.has(id)) && toDayKey(starts_at) === selectedDay
+  );
+  const emptyMessage = filter === 'all' ? 'Ši diena dar be veiklų 🌞'
+    : goingDays.size ? 'Šią dieną neturi pasirinktų veiklų.'
+      : 'Prie veiklos pažymėk „Dalyvausiu“ ir ji atsiras čia.';
 
   const signOut = async () => {
     setSigningOut(true);
@@ -110,11 +151,34 @@ export default function CampScreen() {
             </View>
           ) : null}
         </View>
-        <View style={styles.headerTop}>
-          <Text style={styles.inviteCode}>Pakvietimo kodas: {camp.invite_code}</Text>
-          <Pressable onPress={signOut} disabled={signingOut} hitSlop={8}>
+        <View style={styles.signOutRow}>
+          <Pressable accessibilityRole="button" onPress={signOut} disabled={signingOut} hitSlop={8}>
             <Text style={styles.signOut}>{signingOut ? 'Atsijungiama…' : 'Atsijungti'}</Text>
           </Pressable>
+        </View>
+        <View style={styles.headerActions}>
+          <Pressable accessibilityRole="button" onPress={() => router.push('/camps')} style={styles.headerAction}>
+            <Text style={styles.headerActionText}>Renginiai</Text>
+          </Pressable>
+          {role === 'participant' && (
+            <Pressable accessibilityRole="button" onPress={() => router.push('/camp/messages')} style={styles.headerAction}>
+              <Text style={styles.headerActionText}>Žinutės organizatoriams</Text>
+            </Pressable>
+          )}
+          {Platform.OS === 'web' ? (
+            <Pressable accessibilityRole="button" onPress={load} disabled={refreshing} style={styles.headerAction}>
+              <Text style={styles.headerActionText}>{refreshing ? 'Atnaujinama…' : 'Atnaujinti kalendorių'}</Text>
+            </Pressable>
+          ) : (
+            <Pressable accessibilityRole="button" onPress={() => router.push('/reminders')} style={styles.headerAction}>
+              <Text style={styles.headerActionText}>Priminimai</Text>
+            </Pressable>
+          )}
+          {role === 'organizer' && (
+            <Pressable accessibilityRole="button" onPress={() => router.push('/organizer')} style={styles.headerAction}>
+              <Text style={styles.headerActionText}>Organizatoriaus sritis</Text>
+            </Pressable>
+          )}
         </View>
         {signOutError ? <Text style={styles.error}>{signOutError}</Text> : null}
       </View>
@@ -125,42 +189,76 @@ export default function CampScreen() {
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.dayBar}
         >
-          {days.map((day) => (
-            <Pressable
-              key={day}
-              style={[styles.dayChip, selectedDay === day && styles.dayChipActive]}
-              onPress={() => setSelectedDay(day)}
-            >
-              <Text
-                style={[
-                  styles.dayChipText,
-                  selectedDay === day && styles.dayChipTextActive,
-                ]}
+          {days.map((day) => {
+            const selected = selectedDay === day;
+            const hasGoing = goingDays.has(day);
+            return (
+              <Pressable
+                key={day}
+                accessibilityRole="button"
+                accessibilityLabel={hasGoing ? `${formatDayLabel(day)}, yra mano veiklų` : formatDayLabel(day)}
+                accessibilityState={{ selected }}
+                style={[styles.dayChip, selected && styles.dayChipActive]}
+                onPress={() => setSelectedDay(day)}
               >
-                {formatDayShort(day)}
-              </Text>
-            </Pressable>
-          ))}
+                <Text style={[styles.dayChipText, selected && styles.dayChipTextActive]}>
+                  {formatDayShort(day)}
+                </Text>
+                {hasGoing && <View style={[styles.dayDot, selected && styles.dayDotActive]} />}
+              </Pressable>
+            );
+          })}
         </ScrollView>
       </View>
 
-      {selectedDay ? (
-        <Text style={styles.dayTitle}>{formatDayLabel(selectedDay)}</Text>
-      ) : null}
+      <View accessibilityRole="tablist" style={styles.filters}>
+        {activityFilters.map(({ value, label }) => (
+          <Pressable
+            key={value}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: filter === value }}
+            onPress={() => setFilter(value)}
+            style={[styles.filterButton, filter === value && styles.filterButtonActive]}
+          >
+            <Text style={[styles.filterText, filter === value && styles.filterTextActive]}>{label}</Text>
+          </Pressable>
+        ))}
+      </View>
 
+      {selectedDay && (
+        <View style={styles.dayHeading}>
+          <Text style={styles.dayTitle}>{formatDayLabel(selectedDay)}</Text>
+          {role === 'organizer' && (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => router.push({ pathname: '/organizer/activity', params: { day: selectedDay } })}
+              style={styles.headerAction}
+            >
+              <Text style={styles.headerActionText}>Pridėti veiklą</Text>
+            </Pressable>
+          )}
+        </View>
+      )}
+
+      {loadError && (
+        <Pressable accessibilityRole="button" onPress={load} style={styles.reload}>
+          <Text style={styles.error}>Nepavyko atnaujinti kalendoriaus. Bandyti dar kartą.</Text>
+        </Pressable>
+      )}
       {loading ? (
         <View style={styles.empty}>
           <Text style={styles.emptyText}>Kraunama…</Text>
-        </View>
-      ) : dayActivities.length === 0 ? (
-        <View style={styles.empty}>
-          <Text style={styles.emptyText}>Ši diena dar be veiklų 🌞</Text>
         </View>
       ) : (
         <FlatList
           data={dayActivities}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.list}
+          ListEmptyComponent={loadError ? undefined : (
+            <View style={styles.empty}>
+              <Text style={styles.emptyText}>{emptyMessage}</Text>
+            </View>
+          )}
           refreshControl={
             <RefreshControl refreshing={refreshing} onRefresh={load} />
           }
@@ -169,18 +267,23 @@ export default function CampScreen() {
               style={styles.card}
               onPress={() => router.push(`/camp/activity/${item.id}`)}
             >
-              <View style={styles.cardTop}>
-                <Text style={styles.cardTime}>{formatTimeRange(item)}</Text>
-                {goingIds.has(item.id) ? (
-                  <View style={styles.goingBadge}>
-                    <Text style={styles.goingText}>Dalyvausiu</Text>
-                  </View>
+              {item.image_url && images.has(item.image_url) && (
+                <Image source={{ uri: images.get(item.image_url) }} style={styles.thumbnail} />
+              )}
+              <View style={styles.cardContent}>
+                <View style={styles.cardTop}>
+                  <Text style={styles.cardTime}>{formatTimeRange(item)}</Text>
+                  {goingIds.has(item.id) ? (
+                    <View style={styles.goingBadge}>
+                      <Text style={styles.goingText}>Dalyvausiu</Text>
+                    </View>
+                  ) : null}
+                </View>
+                <Text style={styles.cardTitle}>{item.title}</Text>
+                {item.location ? (
+                  <Text style={styles.cardLocation}>📍 {item.location}</Text>
                 ) : null}
               </View>
-              <Text style={styles.cardTitle}>{item.title}</Text>
-              {item.location ? (
-                <Text style={styles.cardLocation}>📍 {item.location}</Text>
-              ) : null}
             </Pressable>
           )}
         />
@@ -192,6 +295,9 @@ export default function CampScreen() {
 const styles = StyleSheet.create({
   safe: {
     flex: 1,
+    width: '100%',
+    maxWidth: 960,
+    alignSelf: 'center',
     backgroundColor: '#f7f7f8',
   },
   header: {
@@ -203,6 +309,24 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 8,
+  },
+  headerAction: {
+    minHeight: 40,
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+    backgroundColor: '#e8f0ec',
+    borderRadius: 8,
+  },
+  headerActionText: {
+    color: '#215338',
+    fontSize: 13,
+    fontWeight: '600',
   },
   campName: {
     fontSize: 22,
@@ -221,10 +345,8 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
   },
-  inviteCode: {
-    flex: 1,
-    fontSize: 12,
-    color: '#6b7280',
+  signOutRow: {
+    alignItems: 'flex-end',
     marginTop: 4,
   },
   signOut: {
@@ -242,6 +364,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   dayChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     backgroundColor: '#ffffff',
     borderWidth: 1,
     borderColor: '#d1d5db',
@@ -261,15 +386,62 @@ const styles = StyleSheet.create({
   dayChipTextActive: {
     color: '#ffffff',
   },
+  dayDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: '#2f6f4f',
+  },
+  dayDotActive: {
+    backgroundColor: '#dff2e4',
+  },
+  filters: {
+    flexDirection: 'row',
+    marginHorizontal: 16,
+    marginBottom: 4,
+    padding: 3,
+    gap: 3,
+    borderRadius: 10,
+    backgroundColor: '#e8f0ec',
+  },
+  filterButton: {
+    flex: 1,
+    minHeight: 40,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 7,
+  },
+  filterButtonActive: {
+    backgroundColor: '#2f6f4f',
+  },
+  filterText: {
+    color: '#215338',
+    fontSize: 14,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  filterTextActive: {
+    color: '#ffffff',
+  },
   dayTitle: {
     fontSize: 17,
     fontWeight: '600',
     color: '#1c1c1e',
-    paddingHorizontal: 16,
     paddingVertical: 8,
     textTransform: 'capitalize',
+    flexShrink: 1,
+  },
+  dayHeading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    gap: 8,
   },
   list: {
+    flexGrow: 1,
     paddingHorizontal: 16,
     paddingBottom: 24,
     gap: 10,
@@ -278,7 +450,19 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
     borderRadius: 14,
     padding: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  cardContent: {
+    flex: 1,
     gap: 4,
+  },
+  thumbnail: {
+    width: 58,
+    height: 58,
+    borderRadius: 8,
+    backgroundColor: '#e5e7eb',
   },
   cardTop: {
     flexDirection: 'row',
@@ -318,5 +502,10 @@ const styles = StyleSheet.create({
   emptyText: {
     color: '#6b7280',
     fontSize: 15,
+    textAlign: 'center',
+  },
+  reload: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
   },
 });

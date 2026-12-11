@@ -1,8 +1,12 @@
 import * as Linking from 'expo-linking';
+import { Platform } from 'react-native';
 
 import { supabase } from './supabase';
 
 export function getAuthRedirectUrl(): string {
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    return new URL('/auth/callback', window.location.origin).href;
+  }
   return Linking.createURL('auth/callback');
 }
 
@@ -17,7 +21,10 @@ let lastExchange: {
   request: ReturnType<typeof supabase.auth.exchangeCodeForSession>;
 } | undefined;
 
-export async function completeAuthRedirect(code?: string | null, callbackError?: string | null) {
+export async function completeAuthRedirect(
+  code?: string | null,
+  callbackError?: string | null,
+) {
   if (callbackError) {
     throw new Error(callbackError);
   }
@@ -30,8 +37,17 @@ export async function completeAuthRedirect(code?: string | null, callbackError?:
     lastExchange = { code, request: supabase.auth.exchangeCodeForSession(code) };
   }
 
-  const { error } = await lastExchange.request;
+  const { data, error } = await lastExchange.request;
   if (error) {
     throw error;
+  }
+
+  // Supabase marks the verifier as recovery only when it was created by resetPasswordForEmail.
+  return 'redirectType' in data && data.redirectType === 'recovery' ? data.user?.id : null;
+}
+
+export function forgetAuthRedirect(code: string) {
+  if (lastExchange?.code === code) {
+    lastExchange = undefined;
   }
 }

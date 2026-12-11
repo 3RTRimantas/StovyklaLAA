@@ -1,6 +1,6 @@
-# StovyklaLAA
+# Lietaus vaikų renginiai
 
-Stovyklos veiklų kalendoriaus programėlė (iOS + Android), sukurta su Expo (React Native) ir Supabase.
+Stovyklos veiklų kalendoriaus programėlė, sukurta su Expo (React Native) ir Supabase. Pagrindinės funkcijos išbandytos bandomajame „Android“ APK.
 
 ## Funkcijos (dabartinis etapas)
 
@@ -8,8 +8,9 @@ Stovyklos veiklų kalendoriaus programėlė (iOS + Android), sukurta su Expo (Re
 - Prisijungimas prie stovyklos pagal pakvietimo kodą
 - Dienos kalendorius su veiklų sąrašu (laikas, pavadinimas, vieta)
 - Veiklos detalus peržiūros ekranas (aprašymas, nuotrauka)
-- Dalyvavimo žymėjimas: Dalyvausiu / Nedalyvausiu + asmenų skaičius
-- Vaidmenys: `participant` ir `organizer` (organizatoriaus režimas — kitame etape)
+- Dalyvavimo žymėjimas, suaugusiųjų ir vaikų skaičiai bei kiekvieno vaiko amžius
+- Organizatoriaus sritis: stovyklų kūrimas ir redagavimas, veiklų tvarkymas, privačios nuotraukos ir narių sąrašas
+- Asmeniniai pakvietimai el. paštu. Organizatoriai kviečia dalyvius, stovyklos kūrėjas gali kviesti ir organizatorius
 
 ## Struktūra
 
@@ -21,7 +22,7 @@ Stovyklos veiklų kalendoriaus programėlė (iOS + Android), sukurta su Expo (Re
 ## Aplinkos paruošimas
 
 1. Sukurk nemokamą projektą https://supabase.com
-2. Naujame projekte per „SQL Editor“ paleisk `supabase/migrations/0001_init.sql`, tada `supabase/migrations/0002_grant_camper_data_api_access.sql`. Veikiančiame projekte taikyk tik dar nepaleistas migracijas.
+2. Naujame projekte per „SQL Editor“ numerių eilės tvarka paleisk `supabase/migrations/` failus. Veikiančiame projekte taikyk tik dar nepaleistas migracijas.
 3. `Authentication > Providers > Google` — įjunk Google OAuth (reikia Google Cloud OAuth client, `Authorized redirect URI`: `https://<projektas>.supabase.co/auth/v1/callback`)
 4. Nukopijuok `.env.example` į `.env` ir įrašyk `EXPO_PUBLIC_SUPABASE_URL` bei `EXPO_PUBLIC_SUPABASE_ANON_KEY`
 5. `Authentication > URL Configuration > Redirect URLs` — pridėk `stovykla://auth/callback` programėlės kūrimo ir diegimo versijoms.
@@ -44,9 +45,50 @@ npx expo lint         # lint
 npx expo-doctor       # konfigūracijos patikra
 ```
 
-## Kitas etapai
+## Organizatoriaus sritis
 
-- Organizatoriaus režimas: veiklų kūrimas / redagavimas, stovyklos nustatymai
-- Pakvietimų siuntimas el. paštu
-- Push primenimai (vakare apie rytojaus veiklas + 30 min prieš veiklą)
-- Žinutės stovyklautojas ↔ organizatoriai
+- Kalendoriuje atverk „Organizatoriaus sritis“, o veiklos ekrane rinkis „Redaguoti veiklą“. Veiklų laikas nustatomas pagal `Europe/Vilnius`.
+- Veiklos „Dalyvių suvestinėje“ organizatoriai mato bendrą žmonių skaičių, suaugusiuosius ir vaikus pagal amžiaus grupes. „Registracijos“ rodo dalyvaujančių paskyrų el. paštus ir jų nurodytus skaičius. Ankstesnėse registracijose išsaugotas bendras žmonių skaičius rodomas kaip nepatikslintas.
+- Kitą stovyklą pasirink per „Renginiai“. Naują stovyklą gali sukurti paskyra, kuri jau turi organizatoriaus vaidmenį.
+- Pakvietimą sukurk konkrečiam el. paštui ir išsiųsk jį per telefone atidarytą pašto programą. Pakvietimas galioja 7 dienas. Jei pašto programa neatveria nuorodos, gavėjas gali įvesti laiške pateiktą šešių simbolių kodą per „Įvesti pakvietimo kodą“ ir prisijungti su tuo pačiu el. paštu. Anksčiau išsiųstos nuorodos galioja iki jų galiojimo pabaigos.
+
+## Slaptažodžio atkūrimo laiškas
+
+Prijungus siunčiamųjų laiškų tiekėją per „Supabase“ nustatymus `Authentication > Emails > SMTP Settings`, nustatyk siuntėjo vardą „Lietaus vaikų renginiai“ ir naudok patvirtinto organizacijos domeno adresą. Skiltyje `Authentication > Emails > Reset password` įkelk [atkūrimo laiško šabloną](supabase/templates/recovery.html). Laiško tema „Lietaus vaikų renginiai – slaptažodžio atkūrimas“.
+
+Tiekėjo nustatymuose naudok transakcinio pašto srautą ir išjunk atkūrimo nuorodų sekimą.
+
+## Veiklų priminimai
+
+„Android“ kalendoriuje pasirink „Priminimai“ → „Įjungti priminimus“ ir suteik leidimą rodyti pranešimus. Gaunami priminimai apie veiklas, pažymėtas „Dalyvausiu“. Rytojaus suvestinė siunčiama 20:00 Lietuvos laiku, o atskiras priminimas – likus 30 min.
+
+Paleisk migraciją `0006_activity_push_reminders.sql`. Ji įjungia „Supabase Cron“ užduotį ir „Expo Push Service“ siuntimą. „Firebase“ projekto „Android“ programėlės identifikatorius turi būti `lt.stovyklalaa.app`. „Expo“ kūrimo aplinkoje naudok `GOOGLE_SERVICES_JSON` failo kintamąjį su programėlės `google-services.json`. To paties „Firebase“ projekto FCM V1 paslaugos paskyros raktas pridedamas „Expo“ projekto „Android“ skiltyje **Credentials**. Sukurk naują bandomąjį APK ir patikrink pranešimo gavimą įrenginyje.
+
+## Žiniatinklio diegimas
+
+- [Renginių portalas](https://event.abuklik.lt) iš tų pačių „Expo“ maršrutų naudoja tą patį „Supabase“ URL ir viešą `anon` arba `publishable` raktą kaip Android. Naudok `.env.example` kintamuosius kūrimo aplinkoje. Paslapčių nedėk į `EXPO_PUBLIC_*` kintamuosius.
+- `npm run build:web` paruošia `dist/` su „Hostinger“ perrašymo taisykle tiesioginėms `/auth/callback`, `/invite` ir veiklų nuorodoms. Į `event.abuklik.lt` įkelk tik `dist/` turinį.
+- „Supabase“ skiltyje **Authentication → URL Configuration** nustatyk `https://event.abuklik.lt` kaip **Site URL** ir pridėk `https://event.abuklik.lt/auth/callback` į **Redirect URLs**. Sąraše palik Android adresą `stovykla://auth/callback` arba jau naudojamą `stovykla://**`. Vietiniam naršyklės testui atskirai pridėk tikslų vietinį grįžimo adresą.
+- Veikiančiame „Supabase“ projekte pritaikyk tik dar netaikytas `supabase/migrations/` migracijas. Migracijos `0007` ir `0008` prideda grupes, privačius pokalbius ir pakvietimų siuntimo būseną. `supabase/tests/event_portal.sql` testinėje duomenų bazėje patikrina dalyvio ir organizatoriaus prieigą, registracijos suvestinę, grupės keitimą, žinučių privatumą ir pakvietimų kodus. Testo įrašai atšaukiami su `ROLLBACK`.
+
+### Pakvietimai
+
+- Vienam gavėjui naršyklėje pasirink **Siųsti pakvietimą**. Jei reikia nuorodos ar kodo, rinkis **Paruošti rankiniam siuntimui**. Keliems gavėjams importuok UTF-8 CSV arba įklijuok adresus, peržiūrėk netinkamus adresus bei dublikatus ir pradėk siuntimą. Kelių stulpelių CSV adreso stulpelio antraštė turi būti `email` arba `El. paštas`.
+- Automatiniam siuntimui tame pačiame „Supabase“ projekte įdiek `send-event-invites` iš `supabase/functions/`. Jei diegi CLI, naudok `supabase functions deploy send-event-invites --project-ref <projekto-id> --no-verify-jwt`. Funkcija pati patikrina sesiją per „Supabase Auth“ ir organizatoriaus vaidmenį konkrečiame renginyje, todėl ji veikia ir su asimetriniais JWT raktais.
+- Pritaikyk `0009_claim_invite_smtp_delivery.sql`. Ji apsaugo nuo pakartotinio laiško siuntimo, kol ankstesnio SMTP bandymo baigtis nežinoma.
+- Registracijos bei slaptažodžio atkūrimo laiškams „Supabase Auth“ prijunk `smtp.hostinger.com` per 465 prievadą. Naudotojas ir siuntėjo adresas yra `renginiai@abuklik.lt`. Automatiniai pakvietimai naudoja tą pačią dėžutę su slaptažodžiu iš „Supabase“ **Edge Function Secrets** kintamojo `HOSTINGER_SMTP_PASSWORD`. `EVENT_WEB_URL` pagal nutylėjimą yra `https://event.abuklik.lt`. Paskelbus Android programėlę, nustatyk `ANDROID_DOWNLOAD_URL` funkcijai ir `EXPO_PUBLIC_ANDROID_DOWNLOAD_URL` abiejų klientų kūrimui.
+
+### Dalyvių grupės ir „Salesforce“
+
+- Organizatoriai mato renginio dalyvius ir gali juos skirstyti į grupes. Vienas dalyvis turi vieną grupę tame renginyje. Dalyvis ir organizatorius mato to paties renginio privatų pokalbį abiejose versijose.
+- „Salesforce“ importui numatytas pasirašytos sutarties įvykis su sutarties ir renginio identifikatoriais, kontaktiniu el. paštu, suaugusiųjų ir vaikų skaičiais bei vaikų amžiais. Renginio ir sutarties identifikatorių pora bus atnaujinimo raktas. Importuota sutartis nekeis organizatoriaus rankiniu būdu paskirtos grupės ir automatiškai neregistruos šeimos į atskiras veiklas.
+
+### Vėlesni darbai
+
+- Savaitės kalendorius, veiklų kopijavimas ir kelių veiklų redagavimas.
+- Suvestinių eksportas į CSV ir slaptažodžio atkūrimas kitame įrenginyje.
+
+### Leidimas
+
+- Pirmajam leidimui ruošiama „Android“ programėlė, skirta „Google Play“.
+- „iOS“ leidimą svarstyti, jei pasitvirtins poreikis ir bus galimybė išbandyti programėlę „iPhone“.
