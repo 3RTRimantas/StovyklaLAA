@@ -59,19 +59,22 @@ function InvitationImport({ campId, campName }: { campId: string; campName: stri
     !deliveries.some((delivery) => delivery.email === email && delivery.status !== 'failed')) ?? [];
 
   async function send() {
-    if (busy || !pending.length || pending.length > invitationLimit) return;
+    if (busy || !pending.length) return;
     setBusy(true);
     setError(null);
     try {
-      const { data, error } = await supabase.functions.invoke<{ deliveries: Delivery[] }>('send-event-invites', {
-        body: { campId, emails: pending },
-      });
-      if (error instanceof FunctionsHttpError) {
-        const detail = await error.context.json().catch(() => null);
-        if (typeof detail?.message === 'string') throw new Error(detail.message);
+      for (let offset = 0; offset < pending.length; offset += invitationLimit) {
+        const emails = pending.slice(offset, offset + invitationLimit);
+        const { data, error } = await supabase.functions.invoke<{ deliveries: Delivery[] }>('send-event-invites', {
+          body: { campId, emails },
+        });
+        if (error instanceof FunctionsHttpError) {
+          const detail = await error.context.json().catch(() => null);
+          if (typeof detail?.message === 'string') throw new Error(detail.message);
+        }
+        if (error || !data || !Array.isArray(data.deliveries)) throw new Error('Nepavyko išsiųsti pakvietimų. Bandykite dar kartą.');
+        setDeliveries((previous) => [...previous.filter(({ email }) => !emails.includes(email)), ...data.deliveries]);
       }
-      if (error || !data || !Array.isArray(data.deliveries)) throw new Error('Nepavyko išsiųsti pakvietimų. Bandykite dar kartą.');
-      setDeliveries((previous) => [...previous.filter(({ email }) => !pending.includes(email)), ...data.deliveries]);
     } catch (reason) {
       setError(campErrorMessage(reason, 'Nepavyko išsiųsti pakvietimų.'));
     } finally {
@@ -96,8 +99,7 @@ function InvitationImport({ campId, campName }: { campId: string; campName: stri
           <CampMessage>{`Gavėjai (${review.valid.length})\n${review.valid.join('\n')}`}</CampMessage>
           {!!review.invalid.length && <CampMessage error>{`Netinkami (${review.invalid.length})\n${review.invalid.join('\n')}`}</CampMessage>}
           {!!review.duplicates.length && <CampMessage>{`Dublikatai (${review.duplicates.length})\n${review.duplicates.join('\n')}`}</CampMessage>}
-          {review.valid.length > invitationLimit && <CampMessage error>{`Vienu metu siųskite iki ${invitationLimit} pakvietimų.`}</CampMessage>}
-          <CampAction disabled={busy || !pending.length || pending.length > invitationLimit} onPress={send}>
+          <CampAction disabled={busy || !pending.length} onPress={send}>
             {busy ? 'Siunčiama…' : `Siųsti pakvietimus (${pending.length})`}
           </CampAction>
         </>
