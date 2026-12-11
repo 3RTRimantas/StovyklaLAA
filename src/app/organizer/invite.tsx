@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 
 import { CampAction, CampField, CampForm, CampMessage, campErrorMessage } from '@/components/camp-form';
+import { sendCampInvitations } from '@/lib/camp-invites';
 import { supabase } from '@/lib/supabase';
 import type { Camp, CampRole } from '@/lib/types';
 import { useSession } from '@/providers/session-provider';
@@ -14,23 +15,27 @@ export default function InviteOrganizerScreen() {
   const { camp, role, session, loading } = useSession();
   if (loading) return <ActivityIndicator />;
   if (role !== 'organizer' || !camp || !session) return <Redirect href="/" />;
-  return <InviteComposer key={camp.id} camp={camp} canInviteOrganizers={camp.created_by === session.user.id} />;
+  return <InviteComposer key={`${camp.id}:${session.user.id}`} camp={camp} canInviteOrganizers={camp.created_by === session.user.id} />;
 }
 
 function InviteComposer({ camp, canInviteOrganizers }: { camp: Camp; canInviteOrganizers: boolean }) {
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<CampRole>('participant');
   const [saving, setSaving] = useState(false);
+  const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [sentMessage, setSentMessage] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [invitation, setInvitation] = useState<{ token: string; code: string; email: string; role: CampRole } | null>(null);
 
+  const isWeb = Platform.OS === 'web';
+  const busy = saving || sending;
+  const recipient = email.trim().toLowerCase();
+  const validRecipient = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient);
+
   async function createInvite() {
-    const recipient = email.trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) {
-      setError('Įveskite galiojantį el. pašto adresą.');
-      return;
-    }
+    if (busy) return;
+    if (!validRecipient) return setError('Įveskite galiojantį el. pašto adresą.');
     setSaving(true);
     setError(null);
     setCopied(false);
@@ -45,6 +50,31 @@ function InviteComposer({ camp, canInviteOrganizers }: { camp: Camp; canInviteOr
     } finally {
       setSaving(false);
     }
+  }
+
+  async function sendInvite() {
+    if (busy || sentMessage) return;
+    if (!validRecipient) return setError('Įveskite galiojantį el. pašto adresą.');
+    setSending(true);
+    setError(null);
+    try {
+      const [delivery] = await sendCampInvitations(camp.id, [recipient], role);
+      if (delivery?.status === 'sent') setSentMessage(`Pakvietimas perduotas pašto serveriui. Gavėjas ${recipient}.`);
+      else if (delivery?.status === 'already_sent') setSentMessage(`Pakvietimas adresu ${recipient} jau buvo pateiktas siųsti.`);
+      else throw new Error(delivery?.message || 'Nepavyko išsiųsti pakvietimo.');
+    } catch (reason) {
+      setError(campErrorMessage(reason, 'Nepavyko išsiųsti pakvietimo.'));
+    } finally {
+      setSending(false);
+    }
+  }
+
+  function resetInvite() {
+    setInvitation(null);
+    setEmail('');
+    setError(null);
+    setSentMessage(null);
+    setCopied(false);
   }
 
   const subject = `Kvietimas į renginį „${camp.name}“`;
@@ -92,22 +122,28 @@ function InviteComposer({ camp, canInviteOrganizers }: { camp: Camp; canInviteOr
 
   return (
     <CampForm title="Kviesti į stovyklą">
-      {invitation ? (
+      {sentMessage ? (
+        <>
+          <CampMessage>{sentMessage}</CampMessage>
+          <CampAction secondary onPress={resetInvite}>Kurti kitą pakvietimą</CampAction>
+        </>
+      ) : invitation ? (
         <>
           <CampMessage>{`Pakvietimas paruoštas. Gavėjas ${invitation.email}.`}</CampMessage>
-          <CampAction onPress={openEmail}>Atverti el. laišką</CampAction>
-          <CampAction secondary onPress={shareInvite}>{Platform.OS === 'web' ? 'Kopijuoti pakvietimą' : 'Bendrinti pakvietimą'}</CampAction>
+          {isWeb && <CampAction disabled={busy} onPress={sendInvite}>{sending ? 'Siunčiama…' : 'Siųsti per „Hostinger“'}</CampAction>}
+          <CampAction secondary={isWeb} disabled={busy} onPress={openEmail}>Atverti el. laišką</CampAction>
+          <CampAction secondary disabled={busy} onPress={shareInvite}>{isWeb ? 'Kopijuoti pakvietimą' : 'Bendrinti pakvietimą'}</CampAction>
           {copied && <CampMessage>Pakvietimas nukopijuotas.</CampMessage>}
-          <CampAction secondary onPress={() => { setInvitation(null); setEmail(''); setError(null); }}>Kurti kitą pakvietimą</CampAction>
+          <CampAction secondary disabled={busy} onPress={resetInvite}>Kurti kitą pakvietimą</CampAction>
         </>
       ) : (
         <>
-          <CampField label="Gavėjo el. paštas" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} value={email} onChangeText={setEmail} editable={!saving} />
+          <CampField label="Gavėjo el. paštas" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} value={email} onChangeText={setEmail} editable={!busy} />
           {canInviteOrganizers && (
             <View style={styles.roles}>
               {(['participant', 'organizer'] as const).map((value) => (
                 <Pressable key={value} accessibilityRole="radio" accessibilityState={{ selected: role === value }}
-                  onPress={() => setRole(value)} disabled={saving}
+                  onPress={() => setRole(value)} disabled={busy}
                   style={[styles.role, role === value && styles.selected]}>
                   <Text style={styles.roleText}>{value === 'organizer' ? 'Organizatorius' : 'Dalyvis'}</Text>
                 </Pressable>
@@ -115,7 +151,10 @@ function InviteComposer({ camp, canInviteOrganizers }: { camp: Camp; canInviteOr
             </View>
           )}
           <CampMessage>Pakvietimą galės priimti tik šiuo el. paštu prisijungęs gavėjas.</CampMessage>
-          <CampAction disabled={saving} onPress={createInvite}>{saving ? 'Kuriama…' : 'Sukurti pakvietimą'}</CampAction>
+          {isWeb && <CampAction disabled={busy} onPress={sendInvite}>{sending ? 'Siunčiama…' : 'Siųsti pakvietimą'}</CampAction>}
+          <CampAction secondary={isWeb} disabled={busy} onPress={createInvite}>
+            {saving ? 'Kuriama…' : isWeb ? 'Paruošti rankiniam siuntimui' : 'Sukurti pakvietimą'}
+          </CampAction>
         </>
       )}
       {error && <CampMessage error>{error}</CampMessage>}

@@ -24,7 +24,8 @@ insert into auth.users(id, email, email_confirmed_at, raw_user_meta_data)
 values ('11000000-0000-4000-8000-000000000001', 'owner@example.test', now(), '{}'),
        ('11000000-0000-4000-8000-000000000002', 'attendee@example.test', now(), '{}'),
        ('11000000-0000-4000-8000-000000000003', 'other@example.test', now(), '{}'),
-       ('11000000-0000-4000-8000-000000000004', 'second-owner@example.test', now(), '{}');
+       ('11000000-0000-4000-8000-000000000004', 'second-owner@example.test', now(), '{}'),
+       ('11000000-0000-4000-8000-000000000005', 'co-organizer@example.test', now(), '{}');
 
 insert into public.camps(id, name, starts_on, ends_on, created_by)
 values ('21000000-0000-4000-8000-000000000001', 'Pirmas testinis renginys', '2027-07-01', '2027-07-02', '11000000-0000-4000-8000-000000000001'),
@@ -35,6 +36,7 @@ values ('21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-0000000
        ('21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000002', 'participant'),
        ('21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000003', 'participant'),
        ('21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000004', 'participant'),
+       ('21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000005', 'organizer'),
        ('21000000-0000-4000-8000-000000000002', '11000000-0000-4000-8000-000000000004', 'organizer');
 
 set local role authenticated;
@@ -91,6 +93,12 @@ select pg_temp.check_portal((select last_message_at is not null from public.list
 select pg_temp.check_portal((select code ~ '^[A-Z2-9]{6}$' and not already_sent from public.prepare_camp_invite_delivery(
   '21000000-0000-4000-8000-000000000001', 'other@example.test', 'participant')), 'bulk prepare reuses the shared short code');
 select pg_temp.check_portal((select count(*) = 1 from public.invites where email = 'other@example.test'), 'invite retry does not duplicate the invite row');
+select pg_temp.check_portal((select code ~ '^[A-Z2-9]{6}$' from public.prepare_camp_invite_delivery(
+  '21000000-0000-4000-8000-000000000001', 'new-organizer@example.test', 'organizer')), 'event owner can prepare a single organizer invite');
+select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000005', true);
+select pg_temp.check_denied($sql$select public.prepare_camp_invite_delivery(
+  '21000000-0000-4000-8000-000000000001', 'new-organizer@example.test', 'organizer')$sql$, 'co-organizer cannot prepare an organizer invite');
+select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000001', true);
 
 select set_config('app.portal_test_invite_id', id::text, true) from public.invites where email = 'other@example.test';
 select pg_temp.check_denied($sql$select public.claim_camp_invite_smtp_delivery(

@@ -56,8 +56,11 @@ Deno.serve(async (request) => {
   const input = await request.json().catch(() => null);
   const campId: unknown = input?.campId;
   const addresses: unknown = input?.emails;
+  const inviteRole: unknown = input?.role ?? 'participant';
   if (typeof campId !== 'string' || !uuidPattern.test(campId) || !Array.isArray(addresses)
-    || !addresses.length || addresses.length > 50 || addresses.some((value) => typeof value !== 'string')) {
+    || !addresses.length || addresses.length > 50 || addresses.some((value) => typeof value !== 'string')
+    || (inviteRole !== 'participant' && inviteRole !== 'organizer')
+    || (inviteRole === 'organizer' && addresses.length !== 1)) {
     return json({ message: 'Patikrinkite renginį ir gavėjų sąrašą.' }, 400);
   }
   const emails = [...new Set((addresses as string[]).map((value) => value.trim().toLowerCase()))];
@@ -96,7 +99,7 @@ Deno.serve(async (request) => {
         continue;
       }
       const { data, error } = await client.rpc('prepare_camp_invite_delivery', {
-        p_camp_id: campId, p_email: email, p_role: 'participant',
+        p_camp_id: campId, p_email: email, p_role: inviteRole,
       }).single<Invitation>();
       if (error || !data) {
         deliveries.push({ email, status: 'failed', message: 'nepavyko paruošti pakvietimo' });
@@ -120,7 +123,8 @@ Deno.serve(async (request) => {
       const invitationUrl = new URL('/invite', webOrigin);
       invitationUrl.searchParams.set('token', data.token);
       const text = [
-        `Kviečiame dalyvauti renginyje „${data.camp_name}“.`,
+        inviteRole === 'organizer' ? `Kviečiame organizuoti renginį „${data.camp_name}“.`
+          : `Kviečiame dalyvauti renginyje „${data.camp_name}“.`,
         `Prisijungti ir priimti pakvietimą: ${invitationUrl.href}`,
         `Pakvietimo kodas: ${data.code}`,
         `Prisijunkite gavėjo el. paštu ${email}. Kodą galima įvesti svetainėje arba programėlėje.`,

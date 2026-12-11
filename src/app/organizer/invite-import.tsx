@@ -1,14 +1,12 @@
-import { FunctionsHttpError } from '@supabase/supabase-js';
 import { Redirect } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Platform } from 'react-native';
 
 import { CampAction, CampField, CampForm, CampMessage, campErrorMessage } from '@/components/camp-form';
+import { sendCampInvitations } from '@/lib/camp-invites';
+import type { InviteDelivery } from '@/lib/camp-invites';
 import { invitationLimit, reviewInvitations } from '@/lib/invite-import';
-import { supabase } from '@/lib/supabase';
 import { useSession } from '@/providers/session-provider';
-
-type Delivery = { email: string; status: 'sent' | 'already_sent' | 'failed'; message?: string };
 
 export default function ImportInvitationsScreen() {
   const { camp, role, session, loading } = useSession();
@@ -20,7 +18,7 @@ export default function ImportInvitationsScreen() {
 function InvitationImport({ campId, campName }: { campId: string; campName: string }) {
   const [input, setInput] = useState('');
   const [review, setReview] = useState<ReturnType<typeof reviewInvitations> | null>(null);
-  const [deliveries, setDeliveries] = useState<Delivery[]>([]);
+  const [deliveries, setDeliveries] = useState<InviteDelivery[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [previewing, setPreviewing] = useState(false);
@@ -65,15 +63,8 @@ function InvitationImport({ campId, campName }: { campId: string; campName: stri
     try {
       for (let offset = 0; offset < pending.length; offset += invitationLimit) {
         const emails = pending.slice(offset, offset + invitationLimit);
-        const { data, error } = await supabase.functions.invoke<{ deliveries: Delivery[] }>('send-event-invites', {
-          body: { campId, emails },
-        });
-        if (error instanceof FunctionsHttpError) {
-          const detail = await error.context.json().catch(() => null);
-          if (typeof detail?.message === 'string') throw new Error(detail.message);
-        }
-        if (error || !data || !Array.isArray(data.deliveries)) throw new Error('Nepavyko išsiųsti pakvietimų. Bandykite dar kartą.');
-        setDeliveries((previous) => [...previous.filter(({ email }) => !emails.includes(email)), ...data.deliveries]);
+        const batch = await sendCampInvitations(campId, emails);
+        setDeliveries((previous) => [...previous.filter(({ email }) => !emails.includes(email)), ...batch]);
       }
     } catch (reason) {
       setError(campErrorMessage(reason, 'Nepavyko išsiųsti pakvietimų.'));
