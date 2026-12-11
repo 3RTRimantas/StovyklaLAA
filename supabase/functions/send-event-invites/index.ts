@@ -1,5 +1,7 @@
-// deno-lint-ignore no-import-prefix
+// deno-lint-ignore-file no-import-prefix
 import { createClient } from 'npm:@supabase/supabase-js@2.120.0';
+// @ts-types="npm:@types/nodemailer@8.0.2"
+import nodemailer from 'npm:nodemailer@10.6.6';
 
 interface Invitation {
   invite_id: string;
@@ -16,8 +18,17 @@ const androidUrl = Deno.env.get('ANDROID_DOWNLOAD_URL')?.trim();
 const apiUrl = Deno.env.get('SUPABASE_URL')!;
 const anonKey = Deno.env.get('SUPABASE_ANON_KEY')!;
 const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+const sender = 'renginiai@abuklik.lt';
 const emailPattern = /^[^\s@,;<>"\\]+@[^\s@,;<>"\\]+\.[^\s@,;<>"\\]+$/;
 const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+function smtpRejected(error: unknown) {
+  if (!error || typeof error !== 'object') return false;
+  const command = 'command' in error ? error.command : null;
+  if (typeof command === 'string' && /^(CONN|EHLO|HELO|AUTH(?: .*)?|MAIL FROM|RCPT TO)$/.test(command)) return true;
+  return 'responseCode' in error && typeof error.responseCode === 'number'
+    && error.responseCode >= 400 && error.responseCode < 600;
+}
 
 Deno.serve(async (request) => {
   const origin = request.headers.get('origin');
@@ -58,58 +69,92 @@ Deno.serve(async (request) => {
     .eq('camp_id', campId).eq('user_id', user.id).maybeSingle();
   if (roleError || role?.role !== 'organizer') return json({ message: 'Šis renginys jums nepriskirtas.' }, 403);
 
-  const resendKey = Deno.env.get('RESEND_API_KEY');
-  const from = Deno.env.get('INVITE_FROM');
-  if (!resendKey || !from) return json({ message: 'Pakvietimų el. pašto siuntimas dar nesukonfigūruotas.' }, 503);
+  const password = Deno.env.get('HOSTINGER_SMTP_PASSWORD');
+  if (!password) return json({ message: 'Pakvietimų el. pašto siuntimas dar nesukonfigūruotas.' }, 503);
+  const smtpOptions = {
+    host: 'smtp.hostinger.com', port: 465, secure: true,
+    auth: { user: sender, pass: password },
+    pool: true as const, maxConnections: 1, maxMessages: emails.length, maxRequeues: 0,
+    connectionTimeout: 8_000, greetingTimeout: 8_000, socketTimeout: 12_000,
+    disableFileAccess: true, disableUrlAccess: true,
+  };
+  const smtp = nodemailer.createTransport(smtpOptions);
+  const deadline = Date.now() + 95_000;
+  try {
+    await smtp.verify();
+  } catch {
+    smtp.close();
+    return json({ message: 'Nepavyko prisijungti prie „Hostinger“ pašto. Patikrinkite SMTP nustatymus.' }, 503);
+  }
 
   const admin = createClient(apiUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
   const deliveries: Delivery[] = [];
-  let nextSend = 0;
-  for (const email of emails) {
-    const { data, error } = await client.rpc('prepare_camp_invite_delivery', {
-      p_camp_id: campId, p_email: email, p_role: 'participant',
-    }).single<Invitation>();
-    if (error || !data) {
-      deliveries.push({ email, status: 'failed', message: 'nepavyko paruošti pakvietimo' });
-      continue;
-    }
-    if (data.already_sent) {
-      deliveries.push({ email, status: 'already_sent' });
-      continue;
-    }
+  try {
+    for (const email of emails) {
+      if (Date.now() >= deadline) {
+        deliveries.push({ email, status: 'failed', message: 'siuntimas dar nepradėtas, bandykite dar kartą' });
+        continue;
+      }
+      const { data, error } = await client.rpc('prepare_camp_invite_delivery', {
+        p_camp_id: campId, p_email: email, p_role: 'participant',
+      }).single<Invitation>();
+      if (error || !data) {
+        deliveries.push({ email, status: 'failed', message: 'nepavyko paruošti pakvietimo' });
+        continue;
+      }
+      if (data.already_sent) {
+        deliveries.push({ email, status: 'already_sent' });
+        continue;
+      }
 
-    const invitationUrl = new URL('/invite', webOrigin);
-    invitationUrl.searchParams.set('token', data.token);
-    const text = [
-      `Kviečiame dalyvauti renginyje „${data.camp_name}“.`,
-      `Prisijungti ir priimti pakvietimą: ${invitationUrl.href}`,
-      `Pakvietimo kodas: ${data.code}`,
-      `Prisijunkite gavėjo el. paštu ${email}. Kodą galima įvesti svetainėje arba programėlėje.`,
-      androidUrl?.startsWith('https://') ? `Atsisiųsti „Android“ programėlę: ${androidUrl}` : null,
-    ].filter(Boolean).join('\n\n');
-
-    try {
-      // Respect Resend's default two requests per second within this batch.
-      const delay = nextSend - Date.now();
-      if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
-      nextSend = Date.now() + 550;
-      const provider = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        signal: AbortSignal.timeout(8_000),
-        headers: {
-          'Authorization': `Bearer ${resendKey}`,
-          'Content-Type': 'application/json',
-          'Idempotency-Key': `event-invite/${data.invite_id}`,
-        },
-        body: JSON.stringify({ from, to: [email], subject: `Kvietimas į renginį „${data.camp_name.replace(/[\r\n]/g, ' ')}“`, text }),
+      const claimId = crypto.randomUUID();
+      const { data: claimed, error: claimError } = await admin.rpc('claim_camp_invite_smtp_delivery', {
+        p_id: data.invite_id, p_claim: claimId,
       });
-      if (!provider.ok) throw new Error('Email request was declined.');
-      const { error: markError } = await admin.rpc('mark_camp_invite_delivered', { p_id: data.invite_id });
-      if (markError) throw markError;
-      deliveries.push({ email, status: 'sent' });
-    } catch {
-      deliveries.push({ email, status: 'failed', message: 'siuntimas nepatvirtintas, bandykite dar kartą' });
+      if (claimError || !claimed) {
+        deliveries.push({ email, status: 'failed', message: claimError
+          ? 'nepavyko pradėti siuntimo' : 'pakvietimas išsiųstas, jau apdorojamas arba jo būseną reikia patikrinti' });
+        continue;
+      }
+
+      const invitationUrl = new URL('/invite', webOrigin);
+      invitationUrl.searchParams.set('token', data.token);
+      const text = [
+        `Kviečiame dalyvauti renginyje „${data.camp_name}“.`,
+        `Prisijungti ir priimti pakvietimą: ${invitationUrl.href}`,
+        `Pakvietimo kodas: ${data.code}`,
+        `Prisijunkite gavėjo el. paštu ${email}. Kodą galima įvesti svetainėje arba programėlėje.`,
+        androidUrl?.startsWith('https://') ? `Atsisiųsti „Android“ programėlę: ${androidUrl}` : null,
+      ].filter(Boolean).join('\n\n');
+
+      let accepted = false;
+      let rejected = false;
+      try {
+        const result = await smtp.sendMail({
+          from: { name: 'Lietaus vaikų renginiai', address: sender }, to: email,
+          messageId: `<invite-${data.invite_id}@abuklik.lt>`,
+          subject: `Kvietimas į renginį „${data.camp_name.replace(/[\r\n]/g, ' ')}“`, text,
+        });
+        accepted = result.accepted.length === 1;
+        rejected = !accepted && result.rejected.length === 1;
+      } catch (reason) {
+        rejected = smtpRejected(reason);
+      }
+
+      if (accepted || rejected) {
+        const { data: finished } = await admin.rpc('finish_camp_invite_smtp_delivery', {
+          p_id: data.invite_id, p_claim: claimId, p_sent: accepted,
+        });
+        if (finished) {
+          deliveries.push(accepted ? { email, status: 'sent' }
+            : { email, status: 'failed', message: 'pašto serveris atmetė siuntimą, bandykite vėliau' });
+          continue;
+        }
+      }
+      deliveries.push({ email, status: 'failed', message: 'siuntimas nepatvirtintas, patikrinkite pašto žurnalą' });
     }
+  } finally {
+    smtp.close();
   }
   return json({ deliveries });
 });

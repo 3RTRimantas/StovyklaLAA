@@ -75,7 +75,8 @@ Paleisk migraciją `0006_activity_push_reminders.sql`. Ji įjungia „Supabase C
 
 - Organizatorius naršyklėje gali peržiūrėti įklijuotą adresų sąrašą arba UTF-8 CSV ir pamatyti netinkamus adresus bei dublikatus. Kelių stulpelių CSV adreso stulpelio antraštė turi būti `email` arba `El. paštas`. Vieną pakvietimą galima paruošti ir atverti savo pašto programoje.
 - Automatiniam siuntimui tame pačiame „Supabase“ projekte įdiek `send-event-invites` iš `supabase/functions/`. Jei diegi CLI, naudok `supabase functions deploy send-event-invites --project-ref <projekto-id> --no-verify-jwt`. Funkcija pati patikrina sesiją per „Supabase Auth“ ir organizatoriaus vaidmenį konkrečiame renginyje, todėl ji veikia ir su asimetriniais JWT raktais.
-- „Supabase“ **Edge Function Secrets** nustatyk `RESEND_API_KEY` ir `INVITE_FROM` su patvirtintu siuntėjo domenu. `EVENT_WEB_URL` pagal nutylėjimą yra `https://event.abuklik.lt`. Paskelbus Android programėlę, nustatyk `ANDROID_DOWNLOAD_URL` funkcijai ir `EXPO_PUBLIC_ANDROID_DOWNLOAD_URL` abiejų klientų kūrimui.
+- Pritaikyk `0009_claim_invite_smtp_delivery.sql`. Ji apsaugo nuo pakartotinio laiško siuntimo, kol ankstesnio SMTP bandymo baigtis nežinoma.
+- Registracijos bei slaptažodžio atkūrimo laiškams „Supabase Auth“ prijunk `smtp.hostinger.com` per 465 prievadą. Naudotojas ir siuntėjo adresas yra `renginiai@abuklik.lt`. Automatiniai pakvietimai naudoja tą pačią dėžutę su slaptažodžiu iš „Supabase“ **Edge Function Secrets** kintamojo `HOSTINGER_SMTP_PASSWORD`. `EVENT_WEB_URL` pagal nutylėjimą yra `https://event.abuklik.lt`. Paskelbus Android programėlę, nustatyk `ANDROID_DOWNLOAD_URL` funkcijai ir `EXPO_PUBLIC_ANDROID_DOWNLOAD_URL` abiejų klientų kūrimui.
 
 ### Dalyvių grupės ir „Salesforce“
 

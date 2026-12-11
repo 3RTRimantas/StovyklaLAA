@@ -92,6 +92,27 @@ select pg_temp.check_portal((select code ~ '^[A-Z2-9]{6}$' and not already_sent 
   '21000000-0000-4000-8000-000000000001', 'other@example.test', 'participant')), 'bulk prepare reuses the shared short code');
 select pg_temp.check_portal((select count(*) = 1 from public.invites where email = 'other@example.test'), 'invite retry does not duplicate the invite row');
 
+select set_config('app.portal_test_invite_id', id::text, true) from public.invites where email = 'other@example.test';
+select pg_temp.check_denied($sql$select public.claim_camp_invite_smtp_delivery(
+  current_setting('app.portal_test_invite_id')::uuid, '61000000-0000-4000-8000-000000000001')$sql$, 'organizer cannot claim SMTP delivery directly');
+
+set local role service_role;
+select pg_temp.check_portal(public.claim_camp_invite_smtp_delivery(
+  current_setting('app.portal_test_invite_id')::uuid, '61000000-0000-4000-8000-000000000001'), 'service claims an unattempted SMTP delivery');
+select pg_temp.check_portal(not public.claim_camp_invite_smtp_delivery(
+  current_setting('app.portal_test_invite_id')::uuid, '61000000-0000-4000-8000-000000000002'), 'uncertain or in-progress delivery cannot be sent again');
+select pg_temp.check_portal(not public.finish_camp_invite_smtp_delivery(
+  current_setting('app.portal_test_invite_id')::uuid, '61000000-0000-4000-8000-000000000002', false), 'only the matching request can release a claim');
+select pg_temp.check_portal(public.finish_camp_invite_smtp_delivery(
+  current_setting('app.portal_test_invite_id')::uuid, '61000000-0000-4000-8000-000000000001', false), 'explicit SMTP rejection allows a retry');
+select pg_temp.check_portal(public.claim_camp_invite_smtp_delivery(
+  current_setting('app.portal_test_invite_id')::uuid, '61000000-0000-4000-8000-000000000002'), 'rejected delivery can be reclaimed');
+select pg_temp.check_portal(public.finish_camp_invite_smtp_delivery(
+  current_setting('app.portal_test_invite_id')::uuid, '61000000-0000-4000-8000-000000000002', true), 'SMTP acceptance is saved');
+select pg_temp.check_portal(not public.claim_camp_invite_smtp_delivery(
+  current_setting('app.portal_test_invite_id')::uuid, '61000000-0000-4000-8000-000000000001'), 'sent invite does not get resent');
+
+set local role authenticated;
 select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000002', true);
 select pg_temp.check_portal((select count(*) = 2 from public.messages), 'participant can see the organizer reply');
 select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000003', true);
