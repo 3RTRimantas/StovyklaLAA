@@ -6,11 +6,12 @@ import type { TextInputProps } from 'react-native';
 import { KeyboardAwareScrollView, KeyboardStickyView } from 'react-native-keyboard-controller';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-export function CampForm({ title, children, onBack, footer }: {
+export function CampForm({ title, children, onBack, footer, showBack = true }: {
   title: string;
   children: ReactNode;
   onBack?: () => void;
   footer?: ReactNode;
+  showBack?: boolean;
 }) {
   const router = useRouter();
   const { bottom } = useSafeAreaInsets();
@@ -23,13 +24,15 @@ export function CampForm({ title, children, onBack, footer }: {
         keyboardShouldPersistTaps="handled"
         bottomOffset={(footer ? footerHeight : 0) + 12}
       >
-        <Pressable
-          accessibilityRole="button"
-          onPress={onBack ?? (() => router.canGoBack() ? router.back() : router.replace('/'))}
-          style={styles.back}
-        >
-          <Text style={styles.backText}>‹ Atgal</Text>
-        </Pressable>
+        {showBack && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={onBack ?? (() => router.canGoBack() ? router.back() : router.replace('/'))}
+            style={styles.back}
+          >
+            <Text style={styles.backText}>‹ Atgal</Text>
+          </Pressable>
+        )}
         <Text accessibilityRole="header" style={styles.title}>{title}</Text>
         {children}
       </KeyboardAwareScrollView>

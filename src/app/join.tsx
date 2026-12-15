@@ -16,7 +16,7 @@ import { supabase } from '@/lib/supabase';
 import { useSession } from '@/providers/session-provider';
 
 export default function JoinScreen() {
-  const { session, camp, loading: sessionLoading, refreshMembership } = useSession();
+  const { session, loading: sessionLoading, refreshMembership } = useSession();
   const router = useRouter();
   const [code, setCode] = useState('');
   const [joining, setJoining] = useState(false);
@@ -91,11 +91,9 @@ export default function JoinScreen() {
         </Pressable>
 
         {error ? <Text style={styles.error}>{error}</Text> : null}
-        {camp && (
-          <Pressable onPress={() => router.replace('/camps')} style={styles.signOut}>
-            <Text style={styles.signOutText}>Renginiai</Text>
-          </Pressable>
-        )}
+        <Pressable accessibilityRole="button" onPress={() => router.dismissTo('/')} style={styles.signOut}>
+          <Text style={styles.signOutText}>‹ Renginiai</Text>
+        </Pressable>
 
         <Pressable
           style={styles.signOut}

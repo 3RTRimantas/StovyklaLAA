@@ -1,6 +1,9 @@
 import { useCallback, useRef, useState } from 'react';
+import type { ComponentRef } from 'react';
 import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import {
+  ActivityIndicator,
+  AppState,
   FlatList,
   Image,
   Platform,
@@ -11,6 +14,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { resolveActivityPhotos } from '@/lib/activity-photos';
@@ -23,21 +27,30 @@ const activityFilters = [
   { value: 'all', label: 'Visos veiklos' },
   { value: 'going', label: 'Mano veiklos' },
 ] as const;
+const dayArrowSize = 40;
+const dayArrowGap = 6;
 
 export default function CampScreen() {
-  const { session, camp } = useSession();
+  const { session, camp, loading } = useSession();
+  if (loading) {
+    return (
+      <View style={styles.empty}>
+        <ActivityIndicator accessibilityLabel="Kraunama" size="large" color="#2f6f4f" />
+      </View>
+    );
+  }
   if (!camp || !session) return <Redirect href="/" />;
   return <CampCalendar key={`${session.user.id}:${camp.id}`} />;
 }
 
 function CampCalendar() {
-  const { session, camp, role } = useSession();
+  const { session, camp, role, refreshMembership, membershipError } = useSession();
   const router = useRouter();
   const [activities, setActivities] = useState<Activity[]>([]);
   const [images, setImages] = useState(new Map<string, string>());
   const [goingIds, setGoingIds] = useState<Set<string>>(new Set());
   const [filter, setFilter] = useState<(typeof activityFilters)[number]['value']>('all');
-  const [selectedDay, setSelectedDay] = useState<string | null>(null);
+  const [chosenDay, setChosenDay] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -45,10 +58,15 @@ function CampCalendar() {
   const [signOutError, setSignOutError] = useState<string | null>(null);
   const loadVersion = useRef(0);
 
+  const campId = camp?.id;
+  const userId = session?.user.id;
   const days = camp ? campDays(camp.starts_on, camp.ends_on) : [];
+  const today = toDayKey(new Date().toISOString());
+  const selectedDay = chosenDay && days.includes(chosenDay) ? chosenDay
+    : days.includes(today) ? today : days[0] ?? null;
 
   const load = useCallback(async () => {
-    if (!camp || !session) {
+    if (!campId || !userId) {
       return;
     }
     const version = ++loadVersion.current;
@@ -59,14 +77,14 @@ function CampCalendar() {
         supabase
           .from('activities')
           .select('id, camp_id, title, location, starts_at, ends_at, description, image_url')
-          .eq('camp_id', camp.id)
+          .eq('camp_id', campId)
           .order('starts_at'),
         supabase
           .from('participation')
           .select('activity_id, activities!inner(camp_id)')
-          .eq('user_id', session.user.id)
+          .eq('user_id', userId)
           .eq('status', 'going')
-          .eq('activities.camp_id', camp.id),
+          .eq('activities.camp_id', campId),
       ]);
       if (calendarResult.error) throw calendarResult.error;
 
@@ -83,12 +101,6 @@ function CampCalendar() {
           ((participationResult.data ?? []) as Pick<Participation, 'activity_id'>[]).map((p) => p.activity_id)
         ));
       }
-      setSelectedDay((current) => {
-        const availableDays = campDays(camp.starts_on, camp.ends_on);
-        if (current && availableDays.includes(current)) return current;
-        const today = toDayKey(new Date().toISOString());
-        return availableDays.includes(today) ? today : availableDays[0] ?? null;
-      });
     } catch {
       if (version === loadVersion.current) setLoadError(true);
     } finally {
@@ -97,18 +109,27 @@ function CampCalendar() {
         setRefreshing(false);
       }
     }
-  }, [camp, session]);
+  }, [campId, userId]);
+
+  const refreshCalendar = useCallback(() => {
+    void refreshMembership().catch(() => {});
+    void load();
+  }, [load, refreshMembership]);
 
   useFocusEffect(
     useCallback(() => {
-      void load();
+      refreshCalendar();
       const onFocus = () => { void load(); };
       if (Platform.OS === 'web') window.addEventListener('focus', onFocus);
+      const foreground = Platform.OS === 'web' ? undefined : AppState.addEventListener('change', (state) => {
+        if (state === 'active') onFocus();
+      });
       return () => {
         loadVersion.current++;
         if (Platform.OS === 'web') window.removeEventListener('focus', onFocus);
+        foreground?.remove();
       };
-    }, [load])
+    }, [load, refreshCalendar])
   );
 
   if (!camp) {
@@ -157,8 +178,8 @@ function CampCalendar() {
           </Pressable>
         </View>
         <View style={styles.headerActions}>
-          <Pressable accessibilityRole="button" onPress={() => router.push('/camps')} style={styles.headerAction}>
-            <Text style={styles.headerActionText}>Renginiai</Text>
+          <Pressable accessibilityRole="button" onPress={() => router.dismissTo('/')} style={styles.headerAction}>
+            <Text style={styles.headerActionText}>‹ Renginiai</Text>
           </Pressable>
           {role === 'participant' && (
             <Pressable accessibilityRole="button" onPress={() => router.push('/camp/messages')} style={styles.headerAction}>
@@ -166,7 +187,7 @@ function CampCalendar() {
             </Pressable>
           )}
           {Platform.OS === 'web' ? (
-            <Pressable accessibilityRole="button" onPress={load} disabled={refreshing} style={styles.headerAction}>
+            <Pressable accessibilityRole="button" onPress={refreshCalendar} disabled={refreshing} style={styles.headerAction}>
               <Text style={styles.headerActionText}>{refreshing ? 'Atnaujinama…' : 'Atnaujinti kalendorių'}</Text>
             </Pressable>
           ) : (
@@ -181,35 +202,10 @@ function CampCalendar() {
           )}
         </View>
         {signOutError ? <Text style={styles.error}>{signOutError}</Text> : null}
+        {!loadError && membershipError && <Text style={styles.error}>{membershipError}</Text>}
       </View>
 
-      <View>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.dayBar}
-        >
-          {days.map((day) => {
-            const selected = selectedDay === day;
-            const hasGoing = goingDays.has(day);
-            return (
-              <Pressable
-                key={day}
-                accessibilityRole="button"
-                accessibilityLabel={hasGoing ? `${formatDayLabel(day)}, yra mano veiklų` : formatDayLabel(day)}
-                accessibilityState={{ selected }}
-                style={[styles.dayChip, selected && styles.dayChipActive]}
-                onPress={() => setSelectedDay(day)}
-              >
-                <Text style={[styles.dayChipText, selected && styles.dayChipTextActive]}>
-                  {formatDayShort(day)}
-                </Text>
-                {hasGoing && <View style={[styles.dayDot, selected && styles.dayDotActive]} />}
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      </View>
+      <CalendarDays days={days} selectedDay={selectedDay} goingDays={goingDays} onSelect={setChosenDay} />
 
       <View accessibilityRole="tablist" style={styles.filters}>
         {activityFilters.map(({ value, label }) => (
@@ -241,7 +237,7 @@ function CampCalendar() {
       )}
 
       {loadError && (
-        <Pressable accessibilityRole="button" onPress={load} style={styles.reload}>
+        <Pressable accessibilityRole="button" onPress={refreshCalendar} style={styles.reload}>
           <Text style={styles.error}>Nepavyko atnaujinti kalendoriaus. Bandyti dar kartą.</Text>
         </Pressable>
       )}
@@ -260,7 +256,7 @@ function CampCalendar() {
             </View>
           )}
           refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={load} />
+            <RefreshControl refreshing={refreshing} onRefresh={refreshCalendar} />
           }
           renderItem={({ item }) => (
             <Pressable
@@ -289,6 +285,89 @@ function CampCalendar() {
         />
       )}
     </SafeAreaView>
+  );
+}
+
+function CalendarDays({ days, selectedDay, goingDays, onSelect }: {
+  days: string[];
+  selectedDay: string | null;
+  goingDays: Set<string>;
+  onSelect: (day: string) => void;
+}) {
+  const web = Platform.OS === 'web';
+  const scrollView = useRef<ComponentRef<typeof ScrollView>>(null);
+  const [rowWidth, setRowWidth] = useState(0);
+  const [contentWidth, setContentWidth] = useState(0);
+  const [offset, setOffset] = useState(0);
+  const showArrows = web && rowWidth > 0 && contentWidth > rowWidth + 1;
+  const viewportWidth = showArrows ? rowWidth - 2 * (dayArrowSize + dayArrowGap) : rowWidth;
+  const maxOffset = Math.max(0, contentWidth - viewportWidth);
+
+  const onScroll = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+    setOffset(nativeEvent.contentOffset.x);
+  };
+  const scrollDays = (direction: -1 | 1) => {
+    const step = Math.max(1, viewportWidth - 64);
+    const x = Math.min(maxOffset, Math.max(0, offset + direction * step));
+    scrollView.current?.scrollTo({ x, animated: true });
+  };
+
+  return (
+    <View
+      style={web && styles.dayBarRow}
+      onLayout={web ? ({ nativeEvent }) => setRowWidth(nativeEvent.layout.width) : undefined}
+    >
+      {showArrows && <DayScrollButton direction={-1} disabled={offset <= 1} onPress={() => scrollDays(-1)} />}
+      <ScrollView
+        ref={scrollView}
+        horizontal
+        style={web && styles.dayBarViewport}
+        showsHorizontalScrollIndicator={web}
+        contentContainerStyle={[styles.dayBar, web && styles.dayBarWeb]}
+        onContentSizeChange={web ? setContentWidth : undefined}
+        onScroll={web ? onScroll : undefined}
+        scrollEventThrottle={16}
+      >
+        {days.map((day) => {
+          const selected = selectedDay === day;
+          const hasGoing = goingDays.has(day);
+          return (
+            <Pressable
+              key={day}
+              accessibilityRole="button"
+              accessibilityLabel={hasGoing ? `${formatDayLabel(day)}, yra mano veiklų` : formatDayLabel(day)}
+              accessibilityState={{ selected }}
+              style={[styles.dayChip, selected && styles.dayChipActive]}
+              onPress={() => onSelect(day)}
+            >
+              <Text style={[styles.dayChipText, selected && styles.dayChipTextActive]}>{formatDayShort(day)}</Text>
+              {hasGoing && <View style={[styles.dayDot, selected && styles.dayDotActive]} />}
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+      {showArrows && (
+        <DayScrollButton direction={1} disabled={offset >= maxOffset - 1} onPress={() => scrollDays(1)} />
+      )}
+    </View>
+  );
+}
+
+function DayScrollButton({ direction, disabled, onPress }: {
+  direction: -1 | 1;
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={direction === -1 ? 'Ankstesnės dienos' : 'Vėlesnės dienos'}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [styles.dayArrow, disabled && styles.dayArrowDisabled, pressed && styles.dayArrowPressed]}
+    >
+      <Text style={styles.dayArrowText}>{direction === -1 ? '‹' : '›'}</Text>
+    </Pressable>
   );
 }
 
@@ -363,8 +442,28 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     gap: 8,
   },
+  dayBarRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginHorizontal: 16,
+    gap: dayArrowGap,
+  },
+  dayBarViewport: { flex: 1, minWidth: 0 },
+  dayBarWeb: { paddingHorizontal: 0 },
+  dayArrow: {
+    width: dayArrowSize,
+    height: dayArrowSize,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#e8f0ec',
+    borderRadius: 8,
+  },
+  dayArrowDisabled: { opacity: 0.4 },
+  dayArrowPressed: { backgroundColor: '#cbded2' },
+  dayArrowText: { color: '#215338', fontSize: 26, lineHeight: 28 },
   dayChip: {
     flexDirection: 'row',
+    flexShrink: 0,
     alignItems: 'center',
     gap: 6,
     backgroundColor: '#ffffff',

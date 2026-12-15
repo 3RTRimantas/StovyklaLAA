@@ -2,7 +2,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
+import { AppState, Platform } from 'react-native';
 
+import { canUsePushReminders, readPushReminders } from '@/lib/push-reminders';
 import { supabase } from '@/lib/supabase';
 import type { Camp, CampRole } from '@/lib/types';
 
@@ -123,6 +125,28 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
     return camp;
   }, [loadMembership]);
+
+  useEffect(() => {
+    const refresh = () => {
+      if (membershipRequest.current.session) void refreshMembership().catch(() => {});
+    };
+    if (Platform.OS === 'web') {
+      window.addEventListener('focus', refresh);
+      return () => window.removeEventListener('focus', refresh);
+    }
+
+    const subscription = AppState.addEventListener('change', (status) => {
+      if (status === 'active') refresh();
+    });
+    return () => subscription.remove();
+  }, [refreshMembership]);
+
+  const userId = state.session?.user.id;
+  useEffect(() => {
+    if (userId && canUsePushReminders) {
+      void readPushReminders(userId).catch(() => {});
+    }
+  }, [userId]);
 
   useEffect(() => {
     const request = membershipRequest.current;
