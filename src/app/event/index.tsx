@@ -205,6 +205,7 @@ function CampCalendar() {
 
       {web ? (
         selectedDay && <EventMonthCalendar days={days} selectedDay={selectedDay} today={today}
+          activityDays={new Set(activities.map(({ starts_at }) => toDayKey(starts_at)))}
           goingDays={goingDays} onSelect={setChosenDay} />
       ) : (
         <CalendarDays days={days} selectedDay={selectedDay} goingDays={goingDays} onSelect={setChosenDay} />

@@ -6,10 +6,11 @@ import { formatDayLabel } from '@/lib/format';
 
 const weekdays = ['Pr', 'An', 'Tr', 'Kt', 'Pn', 'Št', 'Sk'];
 
-export function EventMonthCalendar({ days, selectedDay, today, goingDays, onSelect }: {
+export function EventMonthCalendar({ days, selectedDay, today, activityDays, goingDays, onSelect }: {
   days: string[];
   selectedDay: string;
   today: string;
+  activityDays: Set<string>;
   goingDays: Set<string>;
   onSelect: (day: string) => void;
 }) {
@@ -26,6 +27,7 @@ export function EventMonthCalendar({ days, selectedDay, today, goingDays, onSele
   const previousMonth = format(addMonths(startOfMonth(date), -1), 'yyyy-MM');
   const previous = days.find(day => day.startsWith(previousMonth));
   const next = days.find(day => day.slice(0, 7) > month);
+  const showLegend = days.some(day => day.startsWith(month) && activityDays.has(day));
 
   return (
     <View style={styles.calendar}>
@@ -56,12 +58,14 @@ export function EventMonthCalendar({ days, selectedDay, today, goingDays, onSele
               );
             }
             const selected = day === selectedDay;
+            const hasActivities = activityDays.has(day);
             const going = goingDays.has(day);
+            const activityLabel = going ? ', yra mano veiklų' : hasActivities ? ', yra veiklų' : '';
             return (
               <Pressable
                 key={day}
                 accessibilityRole="button"
-                accessibilityLabel={`${formatDayLabel(day)}${going ? ', yra mano veiklų' : ''}`}
+                accessibilityLabel={`${formatDayLabel(day)}${activityLabel}`}
                 accessibilityState={{ selected }}
                 aria-current={day === today ? 'date' : undefined}
                 onPress={() => onSelect(day)}
@@ -71,12 +75,29 @@ export function EventMonthCalendar({ days, selectedDay, today, goingDays, onSele
                 ]}
               >
                 <Text style={[styles.dayNumber, selected && styles.selectedText]}>{number}</Text>
-                {going && <View style={[styles.dot, selected && styles.selectedDot]} />}
+                {hasActivities && (
+                  <View aria-hidden style={[
+                    styles.marker, styles.dayMarker, going && styles.goingMarker,
+                    selected && styles.selectedMarker, selected && going && styles.selectedGoingMarker,
+                  ]} />
+                )}
               </Pressable>
             );
           })}
         </View>
       ))}
+      {showLegend && (
+        <View style={styles.legend}>
+          <View style={styles.legendItem}>
+            <View aria-hidden style={styles.marker} />
+            <Text style={styles.legendText}>Yra veiklų</Text>
+          </View>
+          <View style={styles.legendItem}>
+            <View aria-hidden style={[styles.marker, styles.goingMarker]} />
+            <Text style={styles.legendText}>Mano veiklos</Text>
+          </View>
+        </View>
+      )}
     </View>
   );
 }
@@ -129,6 +150,12 @@ const styles = StyleSheet.create({
   today: { borderColor: '#2f6f4f' },
   dayNumber: { color: '#21372b', fontSize: 15, fontWeight: '600' },
   selectedText: { color: '#ffffff' },
-  dot: { position: 'absolute', bottom: 3, width: 5, height: 5, borderRadius: 3, backgroundColor: '#2f6f4f' },
-  selectedDot: { backgroundColor: '#ffffff' },
+  marker: { width: 7, height: 7, borderRadius: 4, borderWidth: 1, borderColor: '#2f6f4f' },
+  dayMarker: { position: 'absolute', bottom: 3 },
+  goingMarker: { backgroundColor: '#2f6f4f' },
+  selectedMarker: { borderColor: '#ffffff' },
+  selectedGoingMarker: { backgroundColor: '#ffffff' },
+  legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, paddingTop: 6, paddingHorizontal: 4 },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  legendText: { color: '#58655d', fontSize: 12 },
 });
