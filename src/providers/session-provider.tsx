@@ -25,6 +25,7 @@ interface SessionState {
 interface SessionContextValue extends SessionState {
   canOrganize: boolean;
   selectCamp: (id: string) => void;
+  discardCamp: (id: string) => void;
   refreshMembership: (preferredCampId?: string) => Promise<Camp | null>;
 }
 
@@ -126,6 +127,25 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return camp;
   }, [loadMembership]);
 
+  const discardCamp = useCallback((id: string) => {
+    const request = membershipRequest.current;
+    const userId = state.session?.user.id;
+    if (!userId || request.session?.user.id !== userId) return;
+    request.version++;
+    if (activeCamp.current?.campId === id) {
+      activeCamp.current = null;
+      void AsyncStorage.removeItem(selectedCampKey(userId)).catch(() => {});
+    }
+    setState(current => {
+      if (current.session?.user.id !== userId) return current;
+      const memberships = current.memberships.filter(({ camp }) => camp.id !== id);
+      if (current.camp?.id !== id) return { ...current, memberships };
+      return {
+        ...current, memberships, camp: memberships[0]?.camp ?? null, role: memberships[0]?.role ?? null,
+      };
+    });
+  }, [state.session?.user.id]);
+
   useEffect(() => {
     const refresh = () => {
       if (membershipRequest.current.session) void refreshMembership().catch(() => {});
@@ -173,8 +193,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     ...state,
     canOrganize: state.memberships.some(({ role }) => role === 'organizer'),
     selectCamp,
+    discardCamp,
     refreshMembership,
-  }), [state, selectCamp, refreshMembership]);
+  }), [state, selectCamp, discardCamp, refreshMembership]);
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 

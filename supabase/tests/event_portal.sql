@@ -131,4 +131,68 @@ select pg_temp.check_portal(public.accept_camp_invite(current_setting('app.porta
 select pg_temp.check_portal((select count(*) = 0 from public.messages), 'other participant cannot see the conversation');
 select pg_temp.check_portal((select count(*) = 0 from public.participation), 'other participant cannot see the RSVP');
 
+select public.save_my_activity_registration('31000000-0000-4000-8000-000000000001', 'not_going', 0, '{}');
+select pg_temp.check_denied($sql$select public.delete_camp('21000000-0000-4000-8000-000000000001',
+  'Pirmas testinis renginys', '11000000-0000-4000-8000-000000000001', 'https://example.test/cleanup')$sql$,
+  'the Data API cannot impersonate the organizer');
+select pg_temp.check_portal(not public.can_upload_camp_photo('21000000-0000-4000-8000-000000000001'),
+  'a participant cannot upload event photos');
+
+reset role;
+-- Test metadata only. Real photo files are removed through the Storage API.
+insert into storage.objects(id, name, bucket_id) values
+  (gen_random_uuid(), '21000000-0000-4000-8000-000000000001/current.jpg', 'activity-photos'),
+  (gen_random_uuid(), '21000000-0000-4000-8000-000000000001/archive/orphan.jpg', 'activity-photos'),
+  (gen_random_uuid(), '21000000-0000-4000-8000-000000000002/other.jpg', 'activity-photos');
+insert into push_private.deliveries(token, session_id, reminder_key, expires_at, state, requested_at, sent_at) values
+  ('test', gen_random_uuid(), 'activity:31000000-0000-4000-8000-000000000001:123', now(), 'retry', now(), now()),
+  ('test', gen_random_uuid(), 'activity:31000000-0000-4000-8000-000000000002:123', now(), 'delivered', now(), now());
+
+set local role service_role;
+select pg_temp.check_denied($sql$select public.delete_camp('21000000-0000-4000-8000-000000000001',
+  'Pirmas testinis renginys', '11000000-0000-4000-8000-000000000002', 'https://example.test/cleanup')$sql$,
+  'an organizer role in the target event is required');
+select pg_temp.check_denied($sql$select public.delete_camp('21000000-0000-4000-8000-000000000001',
+  'Pirmas testinis renginys', '11000000-0000-4000-8000-000000000004', 'https://example.test/cleanup')$sql$,
+  'an organizer in a separate event cannot delete this event');
+select pg_temp.check_denied($sql$select public.delete_camp('21000000-0000-4000-8000-000000000001',
+  'pirmas testinis renginys', '11000000-0000-4000-8000-000000000001', 'https://example.test/cleanup')$sql$,
+  'the confirmed name must exactly match the saved name');
+select pg_temp.check_denied($sql$select public.delete_camp('21000000-0000-4000-8000-000000000001',
+  null, '11000000-0000-4000-8000-000000000001', 'https://example.test/cleanup')$sql$,
+  'an empty confirmation cannot delete the event');
+select set_config('app.portal_cleanup_key', public.delete_camp('21000000-0000-4000-8000-000000000001',
+  'Pirmas testinis renginys', '11000000-0000-4000-8000-000000000005', 'https://example.test/cleanup')::text, true);
+select pg_temp.check_portal(
+  public.camp_photo_cleanup_batch('21000000-0000-4000-8000-000000000001', current_setting('app.portal_cleanup_key')::uuid)
+    = array['21000000-0000-4000-8000-000000000001/archive/orphan.jpg', '21000000-0000-4000-8000-000000000001/current.jpg'],
+  'the cleanup job includes all event photos and only its folder');
+select pg_temp.check_portal(public.camp_photo_cleanup_batch('21000000-0000-4000-8000-000000000001', gen_random_uuid()) is null,
+  'an incorrect cleanup key cannot retrieve photo paths');
+select pg_temp.check_portal(not public.finish_camp_photo_cleanup(
+  '21000000-0000-4000-8000-000000000001', current_setting('app.portal_cleanup_key')::uuid),
+  'a failed Storage API deletion can be retried');
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000003', true);
+select pg_temp.check_denied($sql$select public.accept_camp_invite_code(current_setting('app.portal_test_code'))$sql$,
+  'the deleted event code no longer works');
+select pg_temp.check_denied($sql$select public.accept_camp_invite(current_setting('app.portal_test_token'))$sql$,
+  'the deleted event link no longer works');
+
+reset role;
+select pg_temp.check_portal((select count(*) = 1 from public.camps), 'the second event remains');
+select pg_temp.check_portal((select count(*) = 1 and bool_and(camp_id = '21000000-0000-4000-8000-000000000002')
+  from public.camp_members), 'only memberships of the deleted event are removed');
+select pg_temp.check_portal((select count(*) = 5 from public.profiles), 'user profiles remain');
+select pg_temp.check_portal((select count(*) = 0 from public.activities), 'event activities are removed');
+select pg_temp.check_portal((select count(*) = 0 from public.participation), 'both RSVP statuses are removed');
+select pg_temp.check_portal((select count(*) = 0 from public.activity_registration_details), 'registration details are removed');
+select pg_temp.check_portal((select count(*) = 0 from public.invites), 'event invitations are removed');
+select pg_temp.check_portal((select count(*) = 0 from public.camp_group_members), 'event group assignments are removed');
+select pg_temp.check_portal((select count(*) = 0 from public.camp_groups), 'event groups are removed');
+select pg_temp.check_portal((select count(*) = 0 from public.messages), 'event messages are removed');
+select pg_temp.check_portal((select count(*) = 1 and bool_and(reminder_key like 'activity:31000000-0000-4000-8000-000000000002:%')
+  from push_private.deliveries), 'only reminder history of the deleted event is removed');
+
 rollback;

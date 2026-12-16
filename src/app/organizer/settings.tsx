@@ -1,7 +1,7 @@
 import { uuid } from 'expo';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { CampDateField } from '@/components/camp-date-field';
 import { CampAction, CampField, CampForm, CampMessage, campErrorMessage } from '@/components/camp-form';
@@ -68,6 +68,17 @@ function CampSettings({ camp }: { camp?: Camp }) {
         minimum={start} editable={!saving} />
       {error && <CampMessage error>{error}</CampMessage>}
       <CampAction disabled={saving} onPress={save}>{saving ? 'Saugoma…' : 'Išsaugoti stovyklą'}</CampAction>
+      {camp && (
+        <View style={styles.deleteSection}>
+          <CampAction danger secondary disabled={saving} onPress={() => router.push({
+            pathname: '/organizer/delete-event', params: { campId: camp.id },
+          })}>Ištrinti renginį</CampAction>
+        </View>
+      )}
     </CampForm>
   );
 }
+
+const styles = StyleSheet.create({
+  deleteSection: { marginTop: 16, paddingTop: 16, borderTopWidth: 1, borderTopColor: '#dce4df' },
+});

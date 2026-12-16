@@ -64,11 +64,12 @@ export function CampField({ label, multiline, ...input }: TextInputProps & { lab
   );
 }
 
-export function CampAction({ children, onPress, disabled, secondary }: {
+export function CampAction({ children, onPress, disabled, secondary, danger }: {
   children: string;
   onPress: () => void;
   disabled?: boolean;
   secondary?: boolean;
+  danger?: boolean;
 }) {
   return (
     <Pressable
@@ -76,9 +77,11 @@ export function CampAction({ children, onPress, disabled, secondary }: {
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={[styles.button, secondary && styles.secondary, disabled && styles.disabled]}
+      style={[styles.button, secondary && styles.secondary, danger && styles.danger,
+        danger && secondary && styles.dangerSecondary, disabled && styles.disabled]}
     >
-      <Text style={[styles.buttonText, secondary && styles.secondaryText]}>{children}</Text>
+      <Text style={[styles.buttonText, secondary && styles.secondaryText,
+        danger && secondary && styles.dangerSecondaryText]}>{children}</Text>
     </Pressable>
   );
 }
@@ -109,6 +112,9 @@ const styles = StyleSheet.create({
   multiline: { minHeight: 94, textAlignVertical: 'top' },
   button: { minHeight: 45, padding: 11, backgroundColor: '#2f6f4f', borderWidth: 1, borderColor: '#2f6f4f', borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   secondary: { backgroundColor: '#fff', borderColor: '#cbd8d0' },
+  danger: { backgroundColor: '#a12922', borderColor: '#a12922' },
+  dangerSecondary: { backgroundColor: '#fff', borderColor: '#e1c0bd' },
+  dangerSecondaryText: { color: '#a12922' },
   disabled: { opacity: 0.6 },
   buttonText: { color: '#fff', fontSize: 15, fontWeight: '600', textAlign: 'center' },
   secondaryText: { color: '#2f6f4f' },

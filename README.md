@@ -83,6 +83,10 @@ Paleisk migraciją `0006_activity_push_reminders.sql`. Ji įjungia „Supabase C
 - Organizatoriai mato renginio dalyvius ir gali juos skirstyti į grupes. Vienas dalyvis turi vieną grupę tame renginyje. Dalyvis ir organizatorius mato to paties renginio privatų pokalbį abiejose versijose.
 - „Salesforce“ importui numatytas pasirašytos sutarties įvykis su sutarties ir renginio identifikatoriais, kontaktiniu el. paštu, suaugusiųjų ir vaikų skaičiais bei vaikų amžiais. Renginio ir sutarties identifikatorių pora bus atnaujinimo raktas. Importuota sutartis nekeis organizatoriaus rankiniu būdu paskirtos grupės ir automatiškai neregistruos šeimos į atskiras veiklas.
 
+### Renginio trynimas
+
+- Pritaikyk `0010_delete_event.sql` ir įdiek funkciją `delete-event` su `--no-verify-jwt`. Funkcija pati patikrina prisijungusį naudotoją, o duomenų bazė – jo organizatoriaus vaidmenį renginyje ir tikslų pavadinimą. Nuotraukoms naudojama „Storage“ API. Jei šalinimas nutrūksta, `laa-event-photo-cleanup` pakartoja darbą iš privačios eilės.
+
 ### Vėlesni darbai
 
 - Savaitės kalendorius, veiklų kopijavimas ir kelių veiklų redagavimas.
