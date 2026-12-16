@@ -20,6 +20,10 @@ begin
 end;
 $$;
 
+select pg_temp.check_portal(not exists (
+  select 1 from pg_proc where pronamespace = 'public'::regnamespace and prosrc ~* 'stovykl'
+), 'active database functions use event wording');
+
 insert into auth.users(id, email, email_confirmed_at, raw_user_meta_data)
 values ('11000000-0000-4000-8000-000000000001', 'owner@example.test', now(), '{}'),
        ('11000000-0000-4000-8000-000000000002', 'attendee@example.test', now(), '{}'),

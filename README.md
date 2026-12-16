@@ -1,22 +1,22 @@
 # Lietaus vaikų renginiai
 
-Stovyklos veiklų kalendoriaus programėlė, sukurta su Expo (React Native) ir Supabase. Pagrindinės funkcijos išbandytos bandomajame „Android“ APK.
+Renginių ir veiklų kalendoriaus programėlė, sukurta su Expo (React Native) ir Supabase. Pagrindinės funkcijos išbandytos bandomajame „Android“ APK.
 
 ## Funkcijos (dabartinis etapas)
 
 - Prisijungimas su Google (per Supabase Auth)
-- Prisijungimas prie stovyklos pagal pakvietimo kodą
+- Prisijungimas prie renginio pagal pakvietimo kodą
 - Dienos kalendorius su veiklų sąrašu (laikas, pavadinimas, vieta)
 - Veiklos detalus peržiūros ekranas (aprašymas, nuotrauka)
 - Dalyvavimo žymėjimas, suaugusiųjų ir vaikų skaičiai bei kiekvieno vaiko amžius
-- Organizatoriaus sritis: stovyklų kūrimas ir redagavimas, veiklų tvarkymas, privačios nuotraukos ir narių sąrašas
-- Asmeniniai pakvietimai el. paštu. Organizatoriai kviečia dalyvius, stovyklos kūrėjas gali kviesti ir organizatorius
+- Organizatoriaus sritis: renginių kūrimas ir redagavimas, veiklų tvarkymas, privačios nuotraukos ir narių sąrašas
+- Asmeniniai pakvietimai el. paštu. Organizatoriai kviečia dalyvius, renginio kūrėjas gali kviesti ir organizatorius
 
 ## Struktūra
 
 - `src/app/` — ekranai (expo-router failų maršrutai)
 - `src/lib/` — Supabase klientas, tipai, formatavimas
-- `src/providers/` — sesijos ir stovyklos narystės būsena
+- `src/providers/` — sesijos ir narystės renginyje būsena
 - `supabase/migrations/` — duomenų bazės schema (RLS įjungtas)
 
 ## Aplinkos paruošimas
@@ -49,7 +49,7 @@ npx expo-doctor       # konfigūracijos patikra
 
 - Kalendoriuje atverk „Organizatoriaus sritis“, o veiklos ekrane rinkis „Redaguoti veiklą“. Veiklų laikas nustatomas pagal `Europe/Vilnius`.
 - Veiklos „Dalyvių suvestinėje“ organizatoriai mato bendrą žmonių skaičių, suaugusiuosius ir vaikus pagal amžiaus grupes. „Registracijos“ rodo dalyvaujančių paskyrų el. paštus ir jų nurodytus skaičius. Ankstesnėse registracijose išsaugotas bendras žmonių skaičius rodomas kaip nepatikslintas.
-- Kitą stovyklą pasirink per „Renginiai“. Organizatorius gali sukurti naują renginį ir ištrynus paskutinį organizuojamą renginį.
+- Kitą renginį pasirink per „Renginiai“. Organizatorius gali sukurti naują renginį ir ištrynus paskutinį organizuojamą renginį.
 - Pakvietimą sukurk konkrečiam el. paštui ir išsiųsk jį per telefone atidarytą pašto programą. Pakvietimas galioja 7 dienas. Jei pašto programa neatveria nuorodos, gavėjas gali įvesti laiške pateiktą šešių simbolių kodą per „Įvesti pakvietimo kodą“ ir prisijungti su tuo pačiu el. paštu. Anksčiau išsiųstos nuorodos galioja iki jų galiojimo pabaigos.
 
 ## Slaptažodžio atkūrimo laiškas

@@ -194,7 +194,7 @@ export default function LoginScreen() {
         <View style={styles.content}>
           <View style={styles.heading}>
             <Text accessibilityRole="header" style={styles.title}>Lietaus vaikų renginiai</Text>
-            <Text style={styles.subtitle}>Stovyklos veiklų kalendorius</Text>
+            <Text style={styles.subtitle}>Renginių ir veiklų kalendorius</Text>
           </View>
 
           {googleNeedsDevelopmentBuild ? (

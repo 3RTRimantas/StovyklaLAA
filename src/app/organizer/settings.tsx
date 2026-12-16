@@ -51,23 +51,23 @@ function CampSettings({ camp }: { camp?: Camp }) {
       });
       if (error) throw error;
       const selected = await refreshMembership(id);
-      if (selected?.id !== id) throw new Error('Stovykla išsaugota. Pakartokite, kad atnaujintumėte sąrašą.');
-      router.dismissTo('/camp');
+      if (selected?.id !== id) throw new Error('Renginys išsaugotas. Pakartokite, kad atnaujintumėte sąrašą.');
+      router.dismissTo('/event');
     } catch (reason) {
-      setError(campErrorMessage(reason, 'Nepavyko išsaugoti stovyklos.'));
+      setError(campErrorMessage(reason, 'Nepavyko išsaugoti renginio.'));
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <CampForm title={camp ? 'Redaguoti stovyklą' : 'Nauja stovykla'}>
-      <CampField label="Pavadinimas" value={name} onChangeText={setName} placeholder="Stovykla 2027" maxLength={100} editable={!saving} />
+    <CampForm title={camp ? 'Redaguoti renginį' : 'Naujas renginys'}>
+      <CampField label="Renginio pavadinimas" value={name} onChangeText={setName} maxLength={100} editable={!saving} />
       <CampDateField label="Pradžios data" value={start} onChange={changeStart} editable={!saving} />
       <CampDateField label="Pabaigos data" value={end} onChange={(date) => setEndOverride(date === start ? null : date)}
         minimum={start} editable={!saving} />
       {error && <CampMessage error>{error}</CampMessage>}
-      <CampAction disabled={saving} onPress={save}>{saving ? 'Saugoma…' : 'Išsaugoti stovyklą'}</CampAction>
+      <CampAction disabled={saving} onPress={save}>{saving ? 'Saugoma…' : 'Išsaugoti renginį'}</CampAction>
       {camp && (
         <View style={styles.deleteSection}>
           <CampAction danger secondary disabled={saving} onPress={() => router.push({

@@ -45,9 +45,9 @@ export default function InviteScreen() {
         : await supabase.rpc('accept_camp_invite', { p_token: validToken });
       if (error) throw error;
       const selected = await refreshMembership(campId);
-      if (selected?.id !== campId) throw new Error('Pakvietimas priimtas. Paspausk dar kartą, kad atvertum stovyklą.');
+      if (selected?.id !== campId) throw new Error('Pakvietimas priimtas. Paspausk dar kartą, kad atvertum renginį.');
       await clearPendingInvite().catch(() => {});
-      router.replace('/camp');
+      router.replace('/event');
     } catch (reason) {
       setError(campErrorMessage(reason, 'Nepavyko priimti pakvietimo.'));
     } finally {
@@ -62,7 +62,7 @@ export default function InviteScreen() {
   }
 
   return (
-    <CampForm title="Pakvietimas į stovyklą" onBack={cancel}>
+    <CampForm title="Pakvietimas į renginį" onBack={cancel}>
       {session ? (
         <>
           <CampMessage>{`Prisijungta su ${session.user.email ?? 'tavo paskyra'}.`}</CampMessage>

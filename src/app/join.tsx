@@ -48,11 +48,11 @@ export default function JoinScreen() {
         );
       }
       if ((await refreshMembership(campId))?.id !== campId) {
-        throw new Error('Nepavyko įkelti stovyklos. Bandykite dar kartą.');
+        throw new Error('Nepavyko įkelti renginio. Bandykite dar kartą.');
       }
-      router.replace('/camp');
+      router.replace('/event');
     } catch (e) {
-      setError(campErrorMessage(e, 'Nepavyko prisijungti prie stovyklos.'));
+      setError(campErrorMessage(e, 'Nepavyko prisijungti prie renginio.'));
     } finally {
       setJoining(false);
     }
@@ -61,10 +61,9 @@ export default function JoinScreen() {
   return (
     <SafeAreaView style={styles.safe}>
       <View style={styles.container}>
-        <Text style={styles.emoji}>⛺</Text>
-        <Text style={styles.title}>Prisijunk prie stovyklos</Text>
+        <Text style={styles.title}>Prisijunk prie renginio</Text>
         <Text style={styles.subtitle}>
-          Įvesk pakvietimo kodą, kurį davė stovyklos organizatorius
+          Įvesk organizatoriaus suteiktą pakvietimo kodą.
         </Text>
 
         <TextInput
@@ -116,10 +115,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     padding: 32,
-  },
-  emoji: {
-    fontSize: 56,
-    marginBottom: 12,
   },
   title: {
     fontSize: 24,

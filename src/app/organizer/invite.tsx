@@ -121,7 +121,7 @@ function InviteComposer({ camp, canInviteOrganizers }: { camp: Camp; canInviteOr
   }
 
   return (
-    <CampForm title="Kviesti į stovyklą">
+    <CampForm title="Kviesti į renginį">
       {sentMessage ? (
         <>
           <CampMessage>{sentMessage}</CampMessage>

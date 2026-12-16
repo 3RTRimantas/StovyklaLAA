@@ -54,7 +54,7 @@ export function EventsScreen() {
           style={({ pressed }) => [styles.card, pressed && styles.pressed]}
           onPress={() => {
             selectCamp(camp.id);
-            router.push('/camp');
+            router.push('/event');
           }}
         >
           <View style={styles.details}>

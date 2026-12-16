@@ -35,19 +35,19 @@ export default function OrganizerScreen() {
     <CampForm title="Organizatoriaus sritis">
       <Text style={styles.camp}>{camp.name}</Text>
       <CampAction onPress={() => router.push('/organizer/activity')}>Pridėti veiklą</CampAction>
-      <CampAction secondary onPress={() => router.push('/organizer/settings')}>Redaguoti stovyklą</CampAction>
+      <CampAction secondary onPress={() => router.push('/organizer/settings')}>Redaguoti renginį</CampAction>
       <CampAction secondary onPress={() => router.push({ pathname: '/organizer/settings', params: { mode: 'new' } })}>
-        Kurti kitą stovyklą
+        Kurti kitą renginį
       </CampAction>
       <CampAction secondary onPress={() => router.push('/organizer/invite')}>Kviesti el. paštu</CampAction>
       {Platform.OS === 'web' && (
         <CampAction secondary onPress={() => router.push('/organizer/invite-import')}>Importuoti pakvietimus</CampAction>
       )}
       <CampAction secondary onPress={() => router.push('/organizer/groups')}>Dalyvių grupės</CampAction>
-      <CampAction secondary onPress={() => router.push('/camp/messages')}>Dalyvių žinutės</CampAction>
-      <Text accessibilityRole="header" style={styles.heading}>Stovyklos nariai</Text>
+      <CampAction secondary onPress={() => router.push('/event/messages')}>Dalyvių žinutės</CampAction>
+      <Text accessibilityRole="header" style={styles.heading}>Renginio nariai</Text>
       {roster.campId !== campId ? <ActivityIndicator /> : roster.members === null ? (
-        <CampMessage error>Nepavyko įkelti stovyklos narių.</CampMessage>
+        <CampMessage error>Nepavyko įkelti renginio narių.</CampMessage>
       ) : roster.members.map((member) => (
         <View key={member.user_id} style={styles.member}>
           <Text style={styles.name}>{member.display_name || 'Narys'}</Text>

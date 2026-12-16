@@ -106,7 +106,7 @@ function ActivityEditor({ camp, activity, day }: { camp: Camp; activity?: Activi
     const lastEnd = lastEndDay + 'T00:00:00';
     if (startsOn < camp.starts_on || startsOn > camp.ends_on ||
       (endsLocal && (endsLocal <= startsLocal || endsLocal > lastEnd))) {
-      setError('Veikla turi vykti stovyklos datų ribose, o pabaiga turi būti vėliau už pradžią.');
+      setError('Veikla turi vykti renginio datomis, o jos pabaiga turi būti vėliau už pradžią.');
       return;
     }
     setSaving(true);
@@ -124,7 +124,7 @@ function ActivityEditor({ camp, activity, day }: { camp: Camp; activity?: Activi
       });
       if (error) throw error;
       if (router.canGoBack()) router.back();
-      else router.replace('/camp');
+      else router.replace('/event');
     } catch (reason) {
       setError(campErrorMessage(reason, 'Nepavyko išsaugoti veiklos.'));
     } finally {
@@ -143,7 +143,7 @@ function ActivityEditor({ camp, activity, day }: { camp: Camp; activity?: Activi
         </>
       )}
     >
-      <CampMessage>{`Stovyklos datos ${camp.starts_on} – ${camp.ends_on}. Laikas pagal Lietuvą.`}</CampMessage>
+      <CampMessage>{`Renginio datos ${camp.starts_on} – ${camp.ends_on}. Laikas pagal Lietuvą.`}</CampMessage>
       <CampField label="Pavadinimas" value={title} onChangeText={setTitle} maxLength={100} editable={!saving} />
       <CampField label="Vieta" value={location} onChangeText={setLocation} maxLength={120} editable={!saving} />
       <CampDateField label="Pradžios data" value={startDay} onChange={changeStartDay}

@@ -79,7 +79,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           ...(current.session?.user.id === userId ? current : initialState),
           session,
           loading: false,
-          membershipError: 'Nepavyko įkelti stovyklų. Bandykite dar kartą.',
+          membershipError: 'Nepavyko įkelti renginių. Bandykite dar kartą.',
         }));
       }
       return { camp: null, error };
