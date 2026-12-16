@@ -49,7 +49,7 @@ npx expo-doctor       # konfigūracijos patikra
 
 - Kalendoriuje atverk „Organizatoriaus sritis“, o veiklos ekrane rinkis „Redaguoti veiklą“. Veiklų laikas nustatomas pagal `Europe/Vilnius`.
 - Veiklos „Dalyvių suvestinėje“ organizatoriai mato bendrą žmonių skaičių, suaugusiuosius ir vaikus pagal amžiaus grupes. „Registracijos“ rodo dalyvaujančių paskyrų el. paštus ir jų nurodytus skaičius. Ankstesnėse registracijose išsaugotas bendras žmonių skaičius rodomas kaip nepatikslintas.
-- Kitą stovyklą pasirink per „Renginiai“. Naują stovyklą gali sukurti paskyra, kuri jau turi organizatoriaus vaidmenį.
+- Kitą stovyklą pasirink per „Renginiai“. Organizatorius gali sukurti naują renginį ir ištrynus paskutinį organizuojamą renginį.
 - Pakvietimą sukurk konkrečiam el. paštui ir išsiųsk jį per telefone atidarytą pašto programą. Pakvietimas galioja 7 dienas. Jei pašto programa neatveria nuorodos, gavėjas gali įvesti laiške pateiktą šešių simbolių kodą per „Įvesti pakvietimo kodą“ ir prisijungti su tuo pačiu el. paštu. Anksčiau išsiųstos nuorodos galioja iki jų galiojimo pabaigos.
 
 ## Slaptažodžio atkūrimo laiškas
@@ -86,6 +86,7 @@ Paleisk migraciją `0006_activity_push_reminders.sql`. Ji įjungia „Supabase C
 ### Renginio trynimas
 
 - Pritaikyk `0010_delete_event.sql` ir įdiek funkciją `delete-event` su `--no-verify-jwt`. Funkcija pati patikrina prisijungusį naudotoją, o duomenų bazė – jo organizatoriaus vaidmenį renginyje ir tikslų pavadinimą. Nuotraukoms naudojama „Storage“ API. Jei šalinimas nutrūksta, `laa-event-photo-cleanup` pakartoja darbą iš privačios eilės.
+- Migracija `0011_keep_event_creation_rights.sql` išsaugo organizatorių teisę kurti naujus renginius ištrynus renginį. Paskyrai, kuri dar iki šios migracijos prarado teisę, ją galima atkurti pridėjus patvirtintą buvusio organizatoriaus naudotojo ID į `camp_private.event_creators`.
 
 ### Vėlesni darbai
 

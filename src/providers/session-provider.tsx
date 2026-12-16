@@ -18,12 +18,12 @@ interface SessionState {
   camp: Camp | null;
   memberships: Membership[];
   role: CampRole | null;
+  canCreateCamp: boolean;
   loading: boolean;
   membershipError: string | null;
 }
 
 interface SessionContextValue extends SessionState {
-  canOrganize: boolean;
   selectCamp: (id: string) => void;
   discardCamp: (id: string) => void;
   refreshMembership: (preferredCampId?: string) => Promise<Camp | null>;
@@ -34,6 +34,7 @@ const initialState: SessionState = {
   camp: null,
   memberships: [],
   role: null,
+  canCreateCamp: false,
   loading: true,
   membershipError: null,
 };
@@ -63,12 +64,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
 
     const userId = session.user.id;
-    const { data, error } = await supabase
-      .from('camp_members')
-      .select('role, camp:camps!inner(id, name, starts_on, ends_on, created_by)')
-      .eq('user_id', userId)
-      .order('joined_at')
-      .order('camp_id');
+    const [{ data, error }, creation] = await Promise.all([
+      supabase.from('camp_members')
+        .select('role, camp:camps!inner(id, name, starts_on, ends_on, created_by)')
+        .eq('user_id', userId)
+        .order('joined_at')
+        .order('camp_id'),
+      supabase.rpc('can_create_camp'),
+    ]);
 
     if (error) {
       if (version === request.version) {
@@ -99,13 +102,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       activeCamp.current = { userId, campId: selected.camp.id };
       void AsyncStorage.setItem(selectedCampKey(userId), selected.camp.id).catch(() => {});
     }
+    const canCreateCamp = creation.data === true || memberships.some(({ role }) => role === 'organizer');
     setState({
       session,
       memberships,
       camp: selected?.camp ?? null,
       role: selected?.role ?? null,
+      canCreateCamp,
       loading: false,
-      membershipError: null,
+      membershipError: creation.error && !canCreateCamp ? 'Nepavyko patikrinti teisės kurti renginį.' : null,
     });
     return { camp: selected?.camp ?? null, error: null };
   }, []);
@@ -191,7 +196,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo(() => ({
     ...state,
-    canOrganize: state.memberships.some(({ role }) => role === 'organizer'),
     selectCamp,
     discardCamp,
     refreshMembership,

@@ -12,10 +12,10 @@ import { useSession } from '@/providers/session-provider';
 
 export default function CampSettingsScreen() {
   const { mode } = useLocalSearchParams<{ mode?: string }>();
-  const { camp, role, loading, canOrganize } = useSession();
+  const { camp, role, loading, canCreateCamp } = useSession();
   const creating = mode === 'new';
   if (loading) return <ActivityIndicator />;
-  if (creating) return canOrganize ? <CampSettings /> : <Redirect href="/" />;
+  if (creating) return canCreateCamp ? <CampSettings /> : <Redirect href="/" />;
   return role === 'organizer' && camp ? <CampSettings key={camp.id} camp={camp} /> : <Redirect href="/" />;
 }
 

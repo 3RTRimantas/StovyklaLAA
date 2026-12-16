@@ -9,7 +9,7 @@ import { useSession } from '@/providers/session-provider';
 
 export function EventsScreen() {
   const router = useRouter();
-  const { session, memberships, canOrganize, selectCamp, refreshMembership, membershipError, loading } = useSession();
+  const { session, memberships, canCreateCamp, selectCamp, refreshMembership, membershipError, loading } = useSession();
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState(false);
 
@@ -42,7 +42,9 @@ export function EventsScreen() {
         <CampAction disabled={loading} onPress={() => void refreshMembership().catch(() => {})}>Bandyti dar kartą</CampAction>
       )}
       {!memberships.length && !membershipError && (
-        <CampMessage>Dar nesi prisijungęs prie jokio renginio. Turėdamas pakvietimą, įvesk jo kodą.</CampMessage>
+        <CampMessage>{canCreateCamp
+          ? 'Renginių sąrašas tuščias. Sukurkite renginį arba prisijunkite su pakvietimo kodu.'
+          : 'Dar nesi prisijungęs prie jokio renginio. Turėdamas pakvietimą, įvesk jo kodą.'}</CampMessage>
       )}
       {memberships.map(({ camp, role }) => (
         <Pressable
@@ -63,7 +65,7 @@ export function EventsScreen() {
           <Text aria-hidden style={styles.chevron}>›</Text>
         </Pressable>
       ))}
-      {canOrganize && (
+      {canCreateCamp && (
         <CampAction onPress={() => router.push({ pathname: '/organizer/settings', params: { mode: 'new' } })}>
           Kurti renginį
         </CampAction>

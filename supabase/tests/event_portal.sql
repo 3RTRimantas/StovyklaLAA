@@ -195,4 +195,26 @@ select pg_temp.check_portal((select count(*) = 0 from public.messages), 'event m
 select pg_temp.check_portal((select count(*) = 1 and bool_and(reminder_key like 'activity:31000000-0000-4000-8000-000000000002:%')
   from push_private.deliveries), 'only reminder history of the deleted event is removed');
 
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000001', true);
+select pg_temp.check_portal((select count(*) = 0 from public.camp_members), 'the organizer has no events after deletion');
+select pg_temp.check_portal(public.can_create_camp(), 'the organizer can still create an event');
+select pg_temp.check_portal(public.save_camp('21000000-0000-4000-8000-000000000003', true,
+  'Naujas testinis renginys', '2027-07-01', '2027-07-02') = '21000000-0000-4000-8000-000000000003',
+  'an organizer can create the first event again');
+select pg_temp.check_portal(public.is_organizer('21000000-0000-4000-8000-000000000003'),
+  'the new event has its organizer membership');
+select pg_temp.check_portal(not public.is_organizer('21000000-0000-4000-8000-000000000002'),
+  'creation permission does not grant access to another event');
+
+select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000005', true);
+select pg_temp.check_portal(public.can_create_camp(), 'a co-organizer also keeps their creation rights after deletion');
+select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000002', true);
+select pg_temp.check_portal(not public.can_create_camp(), 'a former participant is still unable to create events');
+select pg_temp.check_denied($sql$select public.save_camp('21000000-0000-4000-8000-000000000004', true,
+  'Negalima', '2027-07-01', '2027-07-02')$sql$, 'the creation RPC denies a participant');
+select pg_temp.check_denied($sql$insert into public.camps(name, starts_on, ends_on, created_by)
+  values ('Negalima', '2027-07-01', '2027-07-02', '11000000-0000-4000-8000-000000000002')$sql$,
+  'the Data API also denies direct event creation by a participant');
+
 rollback;
