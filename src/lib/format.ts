@@ -5,6 +5,12 @@ import { lt } from 'date-fns/locale';
 import type { Activity } from './types';
 
 const inCampTime = tz('Europe/Vilnius');
+const eventDate = new Intl.DateTimeFormat('lt-LT', { dateStyle: 'long', timeZone: 'UTC' });
+
+export function formatEventDates(startsOn: string, endsOn: string): string {
+  const start = eventDate.format(new Date(startsOn));
+  return startsOn === endsOn ? start : `${start} – ${eventDate.format(new Date(endsOn))}`;
+}
 
 export function toDayKey(iso: string): string {
   return /^\d{4}-\d{2}-\d{2}$/.test(iso)

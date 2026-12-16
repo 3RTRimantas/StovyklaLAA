@@ -3,10 +3,9 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { CampAction, CampForm, CampMessage } from '@/components/camp-form';
+import { formatEventDates } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
 import { useSession } from '@/providers/session-provider';
-
-const eventDate = new Intl.DateTimeFormat('lt-LT', { dateStyle: 'long', timeZone: 'UTC' });
 
 export function EventsScreen() {
   const router = useRouter();
@@ -58,10 +57,7 @@ export function EventsScreen() {
         >
           <View style={styles.details}>
             <Text style={styles.name}>{camp.name}</Text>
-            <Text style={styles.dates}>
-              {eventDate.format(new Date(camp.starts_on))}
-              {camp.ends_on !== camp.starts_on && ` – ${eventDate.format(new Date(camp.ends_on))}`}
-            </Text>
+            <Text style={styles.dates}>{formatEventDates(camp.starts_on, camp.ends_on)}</Text>
             <Text style={styles.role}>{role === 'organizer' ? 'Organizatorius' : 'Dalyvis'}</Text>
           </View>
           <Text aria-hidden style={styles.chevron}>›</Text>
