@@ -1,27 +1,18 @@
 import { CampField, CampMessage } from '@/components/camp-form';
 
-export function CapacityField({ value, onChange, editable }: {
+export function CapacityField({ label, value, onChange, editable }: {
+  label: string;
   value: string;
   onChange: (value: string) => void;
   editable: boolean;
 }) {
   return (
     <>
-      <CampField label="Maksimalus dalyvių skaičius" value={value} onChangeText={onChange}
+      <CampField label={label} value={value} onChangeText={onChange}
         inputMode="numeric" placeholder="Neribota" editable={editable} maxLength={10} />
       <CampMessage>Skaičiuojami suaugusieji ir vaikai. Jei vietų neribojate, lauką palikite tuščią.</CampMessage>
     </>
   );
-}
-
-export function parseParticipantLimit(value: string) {
-  const text = value.trim();
-  if (!text) return null;
-  const limit = Number(text);
-  if (!/^\d+$/.test(text) || limit < 1 || limit > 2147483647) {
-    throw new Error('Dalyvių limitui įveskite teigiamą sveikąjį skaičių.');
-  }
-  return limit;
 }
 
 export function availablePlacesLabel(available: number | null, booked: number) {

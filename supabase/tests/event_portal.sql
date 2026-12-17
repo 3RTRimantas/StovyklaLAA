@@ -356,4 +356,44 @@ select public.accept_camp_invite(current_setting('app.capacity_reinvite'));
 select pg_temp.check_portal((select status = 'not_going' and available_places = 2
   from public.get_my_activity_booking(current_setting('app.capacity_surf')::uuid)), 'rejoining does not reclaim old activity places');
 
+-- A single event setup can save zero or multiple independently limited activities.
+select set_config('app.setup_event', '21000000-0000-4000-8000-000000000006', true);
+select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000001', true);
+select pg_temp.check_denied($sql$select public.create_camp_with_activities(current_setting('app.setup_event')::uuid,
+  'Klaidingas piknikas', '2027-07-01', '2027-07-02', 16,
+  '[{"id":"31000000-0000-4000-8000-000000000007","title":"Baseinas","starts_local":"2027-07-01T10:00","ends_local":"2027-07-01T11:00","participant_limit":4},
+    {"id":"31000000-0000-4000-8000-000000000008","title":"Žaidimai","starts_local":"2027-07-03T11:00","ends_local":"2027-07-03T12:00"}]')$sql$,
+  'an invalid second activity rolls back event creation as well');
+select pg_temp.check_portal((select count(*) = 0 from public.camps where id = current_setting('app.setup_event')::uuid),
+  'a failed setup cannot leave an empty event');
+select set_config('app.setup_activities',
+  '[{"id":"31000000-0000-4000-8000-000000000007","title":"Baseinas","starts_local":"2027-07-01T10:00","ends_local":"2027-07-01T11:00","participant_limit":4},
+    {"id":"31000000-0000-4000-8000-000000000008","title":"Žaidimai","starts_local":"2027-07-02T11:00","ends_local":"2027-07-02T12:00"}]', true);
+select public.create_camp_with_activities(current_setting('app.setup_event')::uuid, 'Piknikas su veiklomis',
+  '2027-07-01', '2027-07-02', 16, current_setting('app.setup_activities')::jsonb);
+select public.create_camp_with_activities(current_setting('app.setup_event')::uuid, 'Piknikas su veiklomis',
+  '2027-07-01', '2027-07-02', 16, current_setting('app.setup_activities')::jsonb);
+select pg_temp.check_portal((select count(*) = 2 and count(*) filter (where participant_limit = 4) = 1
+  and count(*) filter (where participant_limit is null) = 1 from public.list_my_event_activities(current_setting('app.setup_event')::uuid)),
+  'retrying setup preserves both activities and their distinct limits');
+select set_config('app.setup_invite', invite_code, true) from public.camps where id = current_setting('app.setup_event')::uuid;
+select public.create_camp_with_activities('21000000-0000-4000-8000-000000000007', 'Tik susitikimas',
+  '2027-07-01', '2027-07-01', null, '[]');
+select pg_temp.check_portal((select count(*) = 0
+  from public.list_my_event_activities('21000000-0000-4000-8000-000000000007')), 'activities are optional');
+
+select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000003', true);
+select pg_temp.check_portal((select count(*) = 0 from public.list_my_event_activities(current_setting('app.setup_event')::uuid)),
+  'a nonmember cannot read the activity list');
+select public.join_camp(current_setting('app.setup_invite'));
+select public.save_my_event_registration(current_setting('app.setup_event')::uuid, 'going', 2, array[8, 12, 16]);
+select public.save_my_activity_selection('31000000-0000-4000-8000-000000000007', 'going', '{}', array[2,3]);
+select pg_temp.check_portal((select booked_people = 2 and available_places = 4
+  from public.list_my_event_activities(current_setting('app.setup_event')::uuid) where title = 'Baseinas'),
+  'a participant can see their reservation and the activity capacity');
+select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000001', true);
+select pg_temp.check_portal((select booked_people = 0 and available_places = 2
+  from public.list_my_event_activities(current_setting('app.setup_event')::uuid) where title = 'Baseinas'),
+  'the second membership only sees its own reservation and available places');
+
 rollback;

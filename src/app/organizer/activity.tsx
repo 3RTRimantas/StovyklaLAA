@@ -1,16 +1,15 @@
-import { addDays, format, parseISO } from 'date-fns';
 import { uuid } from 'expo';
 import { launchImageLibraryAsync } from 'expo-image-picker';
 import type { ImagePickerAsset } from 'expo-image-picker';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Image, Keyboard, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Image, Keyboard, StyleSheet } from 'react-native';
 
-import { CampDateField } from '@/components/camp-date-field';
-import { CampAction, CampField, CampForm, CampMessage, campErrorMessage } from '@/components/camp-form';
-import { CapacityField, parseParticipantLimit } from '@/components/registration-capacity';
+import { ActivityFormFields } from '@/components/activity-form-fields';
+import { CampAction, CampForm, CampMessage, campErrorMessage } from '@/components/camp-form';
+import { getActivityInput } from '@/lib/activity-form-values';
 import { resolveActivityPhotos, uploadActivityPhoto } from '@/lib/activity-photos';
-import { isCampDate, normalizeTimeInput, toDayKey, toTimeInput } from '@/lib/format';
+import { isCampDate, toDayKey, toTimeInput } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
 import type { Activity, Camp } from '@/lib/types';
 import { useSession } from '@/providers/session-provider';
@@ -63,18 +62,18 @@ function ActivityEditor({ camp, activity, day, fromEventSetup, savedPrevious, on
 }) {
   const router = useRouter();
   const [id] = useState(() => activity?.id ?? uuid.v4());
-  const [title, setTitle] = useState(activity?.title ?? '');
-  const [location, setLocation] = useState(activity?.location ?? '');
-  const [description, setDescription] = useState(activity?.description ?? '');
-  const [limit, setLimit] = useState(activity?.participant_limit?.toString() ?? '');
-  const [startDay, setStartDay] = useState(activity ? toDayKey(activity.starts_at) :
-    (day && isCampDate(day) && day >= camp.starts_on && day <= camp.ends_on ? day : camp.starts_on));
-  const [endOverride, setEndOverride] = useState(activity?.ends_at && toDayKey(activity.ends_at) !== toDayKey(activity.starts_at)
-    ? toDayKey(activity.ends_at) : null);
-  const endDay = endOverride ?? startDay;
-  const lastEndDay = format(addDays(parseISO(camp.ends_on), 1), 'yyyy-MM-dd');
-  const [startTime, setStartTime] = useState(activity ? toTimeInput(activity.starts_at) : '09:00');
-  const [endTime, setEndTime] = useState(activity?.ends_at ? toTimeInput(activity.ends_at) : '');
+  const [values, setValues] = useState(() => ({
+    title: activity?.title ?? '',
+    location: activity?.location ?? '',
+    description: activity?.description ?? '',
+    limit: activity?.participant_limit?.toString() ?? '',
+    day: activity ? toDayKey(activity.starts_at)
+      : (day && isCampDate(day) && day >= camp.starts_on && day <= camp.ends_on ? day : camp.starts_on),
+    endDay: activity?.ends_at && toDayKey(activity.ends_at) !== toDayKey(activity.starts_at)
+      ? toDayKey(activity.ends_at) : null,
+    startTime: activity ? toTimeInput(activity.starts_at) : '09:00',
+    endTime: activity?.ends_at ? toTimeInput(activity.ends_at) : '',
+  }));
   const [original, setOriginal] = useState(activity?.image_url ?? null);
   const [originalPreview, setOriginalPreview] = useState<string>();
   const [photo, setPhoto] = useState<{ asset: ImagePickerAsset; path?: string } | null>(null);
@@ -102,13 +101,6 @@ function ActivityEditor({ camp, activity, day, fromEventSetup, savedPrevious, on
     }
   }
 
-  function changeStartDay(date: string) {
-    setStartDay(date);
-    if (endOverride && isCampDate(date) && isCampDate(endOverride) && endOverride <= date) {
-      setEndOverride(null);
-    }
-  }
-
   function finish() {
     if (fromEventSetup) router.dismissTo('/event');
     else if (router.canGoBack()) router.back();
@@ -117,43 +109,23 @@ function ActivityEditor({ camp, activity, day, fromEventSetup, savedPrevious, on
 
   async function save(addAnother = false) {
     if (saving) return;
-    const startsOn = startDay.trim();
-    const endsOn = endDay.trim() || startsOn;
-    const startsTime = normalizeTimeInput(startTime);
-    const endsTime = normalizeTimeInput(endTime);
-    if (!title.trim() || !isCampDate(startsOn) || !isCampDate(endsOn)) {
-      setError('Įveskite veiklos pavadinimą ir datas formatu YYYY-MM-DD.');
-      return;
-    }
-    if (!startsTime || (!endsTime && (endTime.trim() || !activity || endsOn !== startsOn))) {
-      setError('Patikrinkite laiką. Galite įvesti 9, 930 arba 09:30.');
-      return;
-    }
-    const startsLocal = `${startsOn}T${startsTime}:00`;
-    const endsLocal = endsTime ? `${endsOn}T${endsTime}:00` : null;
-    const lastEnd = lastEndDay + 'T00:00:00';
-    if (startsOn < camp.starts_on || startsOn > camp.ends_on ||
-      (endsLocal && (endsLocal <= startsLocal || endsLocal > lastEnd))) {
-      setError('Veikla turi vykti renginio datomis, o jos pabaiga turi būti vėliau už pradžią.');
-      return;
-    }
     setSaving(true);
     setError(null);
     Keyboard.dismiss();
     try {
-      const participantLimit = parseParticipantLimit(limit);
+      const input = getActivityInput(values, camp.starts_on, camp.ends_on, Boolean(activity));
       let image = original;
       if (photo) {
         image = photo.path ?? await uploadActivityPhoto(camp.id, photo.asset);
         if (!photo.path) setPhoto({ ...photo, path: image });
       }
       const { error } = await supabase.rpc('save_camp_activity_with_capacity', {
-        p_camp_id: camp.id, p_activity_id: id, p_title: title.trim(), p_location: location.trim(),
-        p_description: description.trim(), p_starts_local: startsLocal, p_ends_local: endsLocal, p_image_url: image,
-        p_participant_limit: participantLimit,
+        p_camp_id: camp.id, p_activity_id: id, p_title: input.title, p_location: input.location,
+        p_description: input.description, p_starts_local: input.starts_local, p_ends_local: input.ends_local,
+        p_image_url: image, p_participant_limit: input.participant_limit,
       });
       if (error) throw error;
-      if (addAnother && onAddAnother) onAddAnother(startsOn);
+      if (addAnother && onAddAnother) onAddAnother(values.day.trim());
       else finish();
     } catch (reason) {
       setError(campErrorMessage(reason, 'Nepavyko išsaugoti veiklos.'));
@@ -167,19 +139,7 @@ function ActivityEditor({ camp, activity, day, fromEventSetup, savedPrevious, on
     <CampForm title={activity ? 'Redaguoti veiklą' : 'Nauja veikla'} onBack={fromEventSetup ? finish : undefined}>
       <CampMessage>{`${camp.name} · ${camp.starts_on} – ${camp.ends_on}. Laikas pagal Lietuvą.`}</CampMessage>
       {savedPrevious && <CampMessage>Veikla išsaugota. Gali pridėti kitą.</CampMessage>}
-      <CampField label="Pavadinimas" value={title} onChangeText={setTitle} maxLength={100} editable={!saving} />
-      <CampField label="Vieta" value={location} onChangeText={setLocation} maxLength={120} editable={!saving} />
-      <CampDateField label="Pradžios data" value={startDay} onChange={changeStartDay}
-        minimum={camp.starts_on} maximum={camp.ends_on} editable={!saving} />
-      <View style={styles.timeRow}>
-        <TimeField label="Pradžia" value={startTime} onChangeText={setStartTime} editable={!saving} />
-        <TimeField label="Pabaiga" value={endTime} onChangeText={setEndTime} editable={!saving} />
-      </View>
-      <CampMessage>Įveskite, pvz., 9 arba 930.</CampMessage>
-      <CampDateField label="Pabaigos data" value={endDay} onChange={(date) => setEndOverride(date === startDay ? null : date)}
-        minimum={startDay} maximum={lastEndDay} editable={!saving} />
-      <CampField label="Aprašymas" value={description} onChangeText={setDescription} multiline maxLength={1500} editable={!saving} />
-      <CapacityField value={limit} onChange={setLimit} editable={!saving} />
+      <ActivityFormFields value={values} onChange={setValues} eventStart={camp.starts_on} eventEnd={camp.ends_on} editable={!saving} />
       {preview && <Image accessibilityLabel="Veiklos nuotraukos peržiūra" source={{ uri: preview }} style={styles.photo} />}
       <CampAction secondary disabled={saving} onPress={pickPhoto}>{photo || original ? 'Keisti nuotrauką' : 'Pridėti nuotrauką'}</CampAction>
       {(photo || original) && (
@@ -196,33 +156,6 @@ function ActivityEditor({ camp, activity, day, fromEventSetup, savedPrevious, on
   );
 }
 
-function TimeField({ label, value, onChangeText, editable }: {
-  label: string;
-  value: string;
-  onChangeText: (value: string) => void;
-  editable: boolean;
-}) {
-  return (
-    <View style={styles.timeColumn}>
-      <CampField
-        label={label}
-        value={value}
-        onChangeText={onChangeText}
-        onBlur={() => {
-          const normalized = normalizeTimeInput(value);
-          if (normalized && normalized !== value) onChangeText(normalized);
-        }}
-        inputMode="numeric"
-        selectTextOnFocus
-        placeholder="09:30"
-        editable={editable}
-      />
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   photo: { width: '100%', height: 150, borderRadius: 12, backgroundColor: '#e5e7eb' },
-  timeRow: { flexDirection: 'row', gap: 10 },
-  timeColumn: { flex: 1 },
 });

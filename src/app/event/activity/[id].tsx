@@ -24,15 +24,15 @@ interface ActivityDetailData {
 }
 
 export default function ActivityDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, intent } = useLocalSearchParams<{ id: string; intent?: string }>();
   const { session, loading } = useSession();
   if (loading) return <ActivityIndicator size="large" color="#2f6f4f" />;
   if (!session) return <Redirect href="/login" />;
   if (typeof id !== 'string') return <Redirect href="/event" />;
-  return <ActivityDetail key={`${session.user.id}:${id}`} activityId={id} />;
+  return <ActivityDetail key={`${session.user.id}:${id}`} activityId={id} startSelecting={intent === 'select'} />;
 }
 
-function ActivityDetail({ activityId }: { activityId: string }) {
+function ActivityDetail({ activityId, startSelecting }: { activityId: string; startSelecting: boolean }) {
   const router = useRouter();
   const { camp, role } = useSession();
   const [detail, setDetail] = useState<ActivityDetailData | null>();
@@ -44,6 +44,7 @@ function ActivityDetail({ activityId }: { activityId: string }) {
   const loadError = failedRefresh === refresh;
   const [attendanceRevision, setAttendanceRevision] = useState(0);
   const request = useRef(0);
+  const openSelectionOnLoad = useRef(startSelecting);
 
   useFocusEffect(useCallback(() => {
     let active = true;
@@ -68,13 +69,21 @@ function ActivityDetail({ activityId }: { activityId: string }) {
         ]);
         if (existingParty.error) throw existingParty.error;
         if (!active || version !== request.current) return;
+        const booking = bookingResult.data as ActivityBooking;
+        const eventRegistration = existingParty.data as EventRegistration;
         setDetail({
           activity,
-          booking: bookingResult.data as ActivityBooking,
-          eventRegistration: existingParty.data as EventRegistration,
+          booking,
+          eventRegistration,
           image: activity.image_url ? images.get(activity.image_url) : undefined,
         });
-        if ((existingParty.data as EventRegistration).status !== 'going') setDraft(null);
+        if (eventRegistration.status !== 'going') setDraft(null);
+        if (openSelectionOnLoad.current) {
+          openSelectionOnLoad.current = false;
+          if (eventRegistration.status === 'going' && booking.available_places !== 0) {
+            setDraft({ adults: booking.adult_positions ?? [], children: booking.child_positions ?? [] });
+          }
+        }
         setFailedRefresh(undefined);
       } catch {
         if (active && version === request.current) setFailedRefresh(refresh);

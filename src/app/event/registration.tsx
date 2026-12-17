@@ -20,7 +20,7 @@ export default function EventRegistrationScreen() {
   if (!session) return <Redirect href="/login" />;
   const event = id ? memberships.find((membership) => membership.camp.id === id)?.camp : camp;
   if (!event) return <Redirect href="/" />;
-  return <EventRegistrationForm key={`${session.user.id}:${event.id}`} event={event} startEditing={intent === 'attend'} />;
+  return <EventRegistrationForm key={`${session.user.id}:${event.id}`} event={event} intent={intent} />;
 }
 
 function makePartyDraft(registration: EventRegistration): Party {
@@ -30,13 +30,13 @@ function makePartyDraft(registration: EventRegistration): Party {
   };
 }
 
-function EventRegistrationForm({ event, startEditing }: { event: Camp; startEditing: boolean }) {
+function EventRegistrationForm({ event, intent }: { event: Camp; intent?: string }) {
   const router = useRouter();
   const { selectCamp } = useSession();
-  const openDraftOnLoad = useRef(startEditing);
+  const openDraftOnLoad = useRef(intent === 'attend');
   const [registration, setRegistration] = useState<EventRegistration | null>();
   const [draft, setDraft] = useState<Party | null>(null);
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = useState(intent === 'decline');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();
   const [refresh, setRefresh] = useState(0);
@@ -153,8 +153,10 @@ function EventRegistrationForm({ event, startEditing }: { event: Camp; startEdit
           )}
           {confirming && (
             <>
-              <CampMessage>Atšaukus dalyvavimą renginyje, bus atšauktos ir jūsų veiklų registracijos.</CampMessage>
-              <CampAction danger disabled={saving} onPress={() => void save('not_going')}>Atšaukti dalyvavimą</CampAction>
+              <CampMessage>{registration.booked_activities > 0
+                ? 'Atšaukus dalyvavimą renginyje, bus atšauktos ir tavo veiklų registracijos.'
+                : 'Ar pažymėti, kad nedalyvausi renginyje?'}</CampMessage>
+              <CampAction disabled={saving} onPress={() => void save('not_going')}>Nedalyvausiu renginyje</CampAction>
               <CampAction secondary disabled={saving} onPress={() => setConfirming(false)}>Grįžti</CampAction>
             </>
           )}

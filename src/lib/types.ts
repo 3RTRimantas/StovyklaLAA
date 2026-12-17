@@ -89,6 +89,11 @@ export interface EventRegistration {
   booked_activities: number;
 }
 
+export interface EventActivity extends Activity {
+  booked_people: number;
+  available_places: number | null;
+}
+
 export interface ActivityBooking extends Omit<ActivityRegistration, 'status' | 'people_count'> {
   status: ParticipationStatus | null;
   people_count: number | null;
