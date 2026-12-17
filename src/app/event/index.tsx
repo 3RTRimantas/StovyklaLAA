@@ -145,7 +145,7 @@ function CampCalendar() {
   );
   const emptyMessage = filter === 'all' ? 'Ši diena dar be veiklų 🌞'
     : goingDays.size ? 'Šią dieną neturi pasirinktų veiklų.'
-      : 'Prie veiklos pažymėk „Dalyvausiu“ ir ji atsiras čia.';
+      : 'Pasirink veiklos dalyvius ir veikla atsiras čia.';
 
   const signOut = async () => {
     setSigningOut(true);
@@ -165,7 +165,8 @@ function CampCalendar() {
   const web = Platform.OS === 'web';
   const booked = registration?.status === 'going'
     ? (registration.adult_count ?? 0) + (registration.child_ages?.length ?? 0) : 0;
-  const registrationLabel = booked > 0 ? `Dalyvavimas renginyje · ${booked} žm.` : 'Dalyvavimas renginyje';
+  const canStartRegistration = booked === 0 && registration?.available_places !== 0;
+  const registrationLabel = booked > 0 ? 'Tvarkyti dalyvavimą' : canStartRegistration ? 'Dalyvausiu' : 'Registracijos būsena';
   const calendarHeader = (
     <>
       <View style={styles.header}>
@@ -210,17 +211,24 @@ function CampCalendar() {
         {!loadError && membershipError && <Text style={styles.error}>{membershipError}</Text>}
       </View>
 
-      <Pressable accessibilityRole="button"
-        onPress={() => router.push({ pathname: '/event/registration', params: { id: camp.id } })}
-        style={styles.registration}>
+      <View style={styles.registration}>
         <View style={styles.registrationText}>
-          <Text style={styles.registrationTitle}>{registrationLabel}</Text>
+          <Text accessibilityRole="header" style={styles.registrationTitle}>Dalyvavimas renginyje</Text>
           {registration && (
-            <Text style={styles.cardLocation}>{availablePlacesLabel(registration.available_places, booked)}</Text>
+            <Text style={styles.cardLocation}>
+              {booked > 0 ? `Užregistruota ${booked} žm.` : availablePlacesLabel(registration.available_places, booked)}
+            </Text>
           )}
         </View>
-        <Text style={styles.registrationTitle}>›</Text>
-      </Pressable>
+        <Pressable accessibilityRole="button" onPress={() => router.push({
+          pathname: '/event/registration',
+          params: { id: camp.id, ...(canStartRegistration ? { intent: 'attend' } : {}) },
+        })} style={[styles.registrationAction, canStartRegistration && styles.registrationPrimary]}>
+          <Text style={[styles.registrationActionText, canStartRegistration && styles.registrationPrimaryText]}>
+            {registrationLabel}
+          </Text>
+        </Pressable>
+      </View>
 
       {web ? (
         selectedDay && <EventMonthCalendar days={days} selectedDay={selectedDay} today={today}
@@ -294,7 +302,7 @@ function CampCalendar() {
                 <Text style={styles.cardTime}>{formatTimeRange(item)}</Text>
                 {goingIds.has(item.id) ? (
                   <View style={styles.goingBadge}>
-                    <Text style={styles.goingText}>Dalyvausiu</Text>
+                    <Text style={styles.goingText}>Užregistruota</Text>
                   </View>
                 ) : null}
               </View>
@@ -386,6 +394,11 @@ const styles = StyleSheet.create({
     borderRadius: 9, borderWidth: 1, borderColor: '#cbd8d0', backgroundColor: '#fff' },
   registrationText: { flex: 1, gap: 2 },
   registrationTitle: { color: '#215338', fontSize: 15, fontWeight: '700' },
+  registrationAction: { minHeight: 44, paddingHorizontal: 12, paddingVertical: 8, justifyContent: 'center',
+    maxWidth: '52%', borderColor: '#cbd8d0', borderWidth: 1, borderRadius: 8 },
+  registrationActionText: { color: '#215338', fontSize: 14, fontWeight: '700', textAlign: 'center' },
+  registrationPrimary: { backgroundColor: '#2f6f4f', borderColor: '#2f6f4f' },
+  registrationPrimaryText: { color: '#fff' },
   campName: {
     fontSize: 22,
     fontWeight: '700',

@@ -16,12 +16,24 @@ import type { Activity, Camp } from '@/lib/types';
 import { useSession } from '@/providers/session-provider';
 
 export default function ActivityEditorScreen() {
-  const { id, day } = useLocalSearchParams<{ id?: string; day?: string }>();
+  const { id, day, setup } = useLocalSearchParams<{ id?: string; day?: string; setup?: string }>();
   const { camp, role, loading } = useSession();
+  const [next, setNext] = useState<{ campId: string; saved: number; day: string }>();
   if (loading) return <ActivityIndicator />;
   if (role !== 'organizer' || !camp) return <Redirect href="/" />;
-  return id ? <LoadActivity key={`${camp.id}:${id}`} id={id} camp={camp} /> :
-    <ActivityEditor key={camp.id} camp={camp} day={day} />;
+  if (id) return <LoadActivity key={`${camp.id}:${id}`} id={id} camp={camp} />;
+
+  const previous = next?.campId === camp.id ? next : undefined;
+  return (
+    <ActivityEditor
+      key={`${camp.id}:${previous?.saved ?? 0}`}
+      camp={camp}
+      day={previous?.day ?? day}
+      fromEventSetup={setup === '1'}
+      savedPrevious={!!previous}
+      onAddAnother={(date) => setNext({ campId: camp.id, day: date, saved: (previous?.saved ?? 0) + 1 })}
+    />
+  );
 }
 
 function LoadActivity({ id, camp }: { id: string; camp: Camp }) {
@@ -41,7 +53,14 @@ function LoadActivity({ id, camp }: { id: string; camp: Camp }) {
   return <ActivityEditor camp={camp} activity={activity} />;
 }
 
-function ActivityEditor({ camp, activity, day }: { camp: Camp; activity?: Activity; day?: string }) {
+function ActivityEditor({ camp, activity, day, fromEventSetup, savedPrevious, onAddAnother }: {
+  camp: Camp;
+  activity?: Activity;
+  day?: string;
+  fromEventSetup?: boolean;
+  savedPrevious?: boolean;
+  onAddAnother?: (day: string) => void;
+}) {
   const router = useRouter();
   const [id] = useState(() => activity?.id ?? uuid.v4());
   const [title, setTitle] = useState(activity?.title ?? '');
@@ -90,7 +109,14 @@ function ActivityEditor({ camp, activity, day }: { camp: Camp; activity?: Activi
     }
   }
 
-  async function save() {
+  function finish() {
+    if (fromEventSetup) router.dismissTo('/event');
+    else if (router.canGoBack()) router.back();
+    else router.replace('/event');
+  }
+
+  async function save(addAnother = false) {
+    if (saving) return;
     const startsOn = startDay.trim();
     const endsOn = endDay.trim() || startsOn;
     const startsTime = normalizeTimeInput(startTime);
@@ -127,8 +153,8 @@ function ActivityEditor({ camp, activity, day }: { camp: Camp; activity?: Activi
         p_participant_limit: participantLimit,
       });
       if (error) throw error;
-      if (router.canGoBack()) router.back();
-      else router.replace('/event');
+      if (addAnother && onAddAnother) onAddAnother(startsOn);
+      else finish();
     } catch (reason) {
       setError(campErrorMessage(reason, 'Nepavyko išsaugoti veiklos.'));
     } finally {
@@ -138,16 +164,9 @@ function ActivityEditor({ camp, activity, day }: { camp: Camp; activity?: Activi
 
   const preview = photo?.asset.uri ?? (original ? originalPreview : undefined);
   return (
-    <CampForm
-      title={activity ? 'Redaguoti veiklą' : 'Nauja veikla'}
-      footer={(
-        <>
-          {error && <CampMessage error>{error}</CampMessage>}
-          <CampAction disabled={saving} onPress={save}>{saving ? 'Saugoma…' : 'Išsaugoti veiklą'}</CampAction>
-        </>
-      )}
-    >
-      <CampMessage>{`Renginio datos ${camp.starts_on} – ${camp.ends_on}. Laikas pagal Lietuvą.`}</CampMessage>
+    <CampForm title={activity ? 'Redaguoti veiklą' : 'Nauja veikla'} onBack={fromEventSetup ? finish : undefined}>
+      <CampMessage>{`${camp.name} · ${camp.starts_on} – ${camp.ends_on}. Laikas pagal Lietuvą.`}</CampMessage>
+      {savedPrevious && <CampMessage>Veikla išsaugota. Gali pridėti kitą.</CampMessage>}
       <CampField label="Pavadinimas" value={title} onChangeText={setTitle} maxLength={100} editable={!saving} />
       <CampField label="Vieta" value={location} onChangeText={setLocation} maxLength={120} editable={!saving} />
       <CampDateField label="Pradžios data" value={startDay} onChange={changeStartDay}
@@ -165,6 +184,13 @@ function ActivityEditor({ camp, activity, day }: { camp: Camp; activity?: Activi
       <CampAction secondary disabled={saving} onPress={pickPhoto}>{photo || original ? 'Keisti nuotrauką' : 'Pridėti nuotrauką'}</CampAction>
       {(photo || original) && (
         <CampAction secondary disabled={saving} onPress={() => { setPhoto(null); setOriginal(null); }}>Pašalinti nuotrauką</CampAction>
+      )}
+      {error && <CampMessage error>{error}</CampMessage>}
+      <CampAction disabled={saving} onPress={() => void save()}>{saving ? 'Saugoma…' : 'Išsaugoti veiklą'}</CampAction>
+      {onAddAnother && (
+        <CampAction secondary disabled={saving} onPress={() => void save(true)}>
+          Išsaugoti ir pridėti kitą veiklą
+        </CampAction>
       )}
     </CampForm>
   );

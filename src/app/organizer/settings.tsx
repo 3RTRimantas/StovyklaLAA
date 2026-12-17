@@ -40,7 +40,8 @@ function CampSettings({ camp }: { camp?: Camp }) {
     }
   }
 
-  async function save() {
+  async function save(addActivity = false) {
+    if (saving) return;
     if (!name.trim() || !isCampDate(start.trim()) || !isCampDate(end.trim()) || start.trim() > end.trim()) {
       setError('Įveskite pavadinimą, pradžios ir pabaigos datas. Datų formatas YYYY-MM-DD.');
       return;
@@ -55,7 +56,11 @@ function CampSettings({ camp }: { camp?: Camp }) {
       if (error) throw error;
       const selected = await refreshMembership(id);
       if (selected?.id !== id) throw new Error('Renginys išsaugotas. Pakartokite, kad atnaujintumėte sąrašą.');
-      router.dismissTo('/event');
+      if (addActivity) {
+        router.replace({ pathname: '/organizer/activity', params: { day: selected.starts_on, setup: '1' } });
+      } else {
+        router.dismissTo('/event');
+      }
     } catch (reason) {
       setError(campErrorMessage(reason, 'Nepavyko išsaugoti renginio.'));
     } finally {
@@ -71,7 +76,14 @@ function CampSettings({ camp }: { camp?: Camp }) {
         minimum={start} editable={!saving} />
       <CapacityField value={limit} onChange={setLimit} editable={!saving} />
       {error && <CampMessage error>{error}</CampMessage>}
-      <CampAction disabled={saving} onPress={save}>{saving ? 'Saugoma…' : 'Išsaugoti renginį'}</CampAction>
+      {!camp && (
+        <CampAction disabled={saving} onPress={() => void save(true)}>
+          {saving ? 'Saugoma…' : 'Išsaugoti ir pridėti veiklą'}
+        </CampAction>
+      )}
+      <CampAction secondary={!camp} disabled={saving} onPress={() => void save()}>
+        {saving && camp ? 'Saugoma…' : 'Išsaugoti renginį'}
+      </CampAction>
       {camp && (
         <View style={styles.deleteSection}>
           <CampAction danger secondary disabled={saving} onPress={() => router.push({

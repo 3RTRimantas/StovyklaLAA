@@ -1,5 +1,5 @@
-import { Redirect, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { CampAction, CampField, CampForm, CampMessage, campErrorMessage } from '@/components/camp-form';
@@ -14,16 +14,26 @@ interface Party {
 }
 
 export default function EventRegistrationScreen() {
-  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { id, intent } = useLocalSearchParams<{ id?: string; intent?: string }>();
   const { camp, memberships, loading, session } = useSession();
   if (loading) return <ActivityIndicator />;
   if (!session) return <Redirect href="/login" />;
   const event = id ? memberships.find((membership) => membership.camp.id === id)?.camp : camp;
   if (!event) return <Redirect href="/" />;
-  return <EventRegistrationForm key={`${session.user.id}:${event.id}`} event={event} />;
+  return <EventRegistrationForm key={`${session.user.id}:${event.id}`} event={event} startEditing={intent === 'attend'} />;
 }
 
-function EventRegistrationForm({ event }: { event: Camp }) {
+function makePartyDraft(registration: EventRegistration): Party {
+  return {
+    adults: registration.status === 'going' ? registration.adult_count ?? 0 : 1,
+    ages: registration.child_ages?.map(String) ?? [],
+  };
+}
+
+function EventRegistrationForm({ event, startEditing }: { event: Camp; startEditing: boolean }) {
+  const router = useRouter();
+  const { selectCamp } = useSession();
+  const openDraftOnLoad = useRef(startEditing);
   const [registration, setRegistration] = useState<EventRegistration | null>();
   const [draft, setDraft] = useState<Party | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -36,8 +46,16 @@ function EventRegistrationForm({ event }: { event: Camp }) {
     let active = true;
     void supabase.rpc('get_my_event_registration', { p_camp_id: event.id }).single().then(({ data, error }) => {
       if (!active) return;
-      if (error) setFailedRefresh(refresh);
-      else setRegistration(data as EventRegistration);
+      if (error) {
+        setFailedRefresh(refresh);
+        return;
+      }
+      const current = data as EventRegistration;
+      setRegistration(current);
+      if (openDraftOnLoad.current) {
+        openDraftOnLoad.current = false;
+        if (current.available_places !== 0) setDraft(makePartyDraft(current));
+      }
     }, () => {
       if (active) setFailedRefresh(refresh);
     });
@@ -73,8 +91,16 @@ function EventRegistrationForm({ event }: { event: Camp }) {
         p_camp_id: event.id, p_status: status, p_adult_count: adults, p_child_ages: ages,
       });
       if (error) throw error;
+      if (status === 'going') {
+        if (router.canGoBack()) router.back();
+        else {
+          selectCamp(event.id);
+          router.replace('/event');
+        }
+        return;
+      }
       setRegistration({ ...registration, status, adult_count: adults, child_ages: ages,
-        booked_activities: status === 'going' ? registration.booked_activities : 0 });
+        booked_activities: 0 });
       setDraft(null);
       setConfirming(false);
     } catch (reason) {
@@ -92,14 +118,7 @@ function EventRegistrationForm({ event }: { event: Camp }) {
   const limitReached = registration?.available_places != null && draftSize >= registration.available_places;
 
   return (
-    <CampForm title="Dalyvavimas renginyje" footer={draft && registration && (
-      <>
-        {error && <CampMessage error>{error}</CampMessage>}
-        <CampAction disabled={saving} onPress={() => void save('going')}>
-          {saving ? 'Saugoma…' : 'Išsaugoti dalyvavimą'}
-        </CampAction>
-      </>
-    )}>
+    <CampForm title="Dalyvavimas renginyje">
       <Text style={styles.event}>{event.name}</Text>
       {failedRefresh === refresh ? (
         <>
@@ -112,15 +131,14 @@ function EventRegistrationForm({ event }: { event: Camp }) {
           {booked > 0 && (
             <CampMessage>{`Užregistruota: ${registration.adult_count} suaugusiųjų · ${registration.child_ages?.length ?? 0} vaikų`}</CampMessage>
           )}
-          {registration.status === 'not_going' && <CampMessage>Pažymėta „Nedalyvausiu“.</CampMessage>}
+          {!draft && registration.status === 'not_going' && <CampMessage>Pažymėta „Nedalyvausiu“.</CampMessage>}
           {!draft && error && <CampMessage error>{error}</CampMessage>}
           {!draft && !confirming && (
             <>
               <CampAction disabled={saving || full} onPress={() => {
                 setError(undefined);
-                setDraft({ adults: booked ? registration.adult_count ?? 0 : 1,
-                  ages: registration.child_ages?.map(String) ?? [] });
-              }}>{booked ? 'Keisti dalyvius' : 'Dalyvausiu'}</CampAction>
+                setDraft(makePartyDraft(registration));
+              }}>{booked ? 'Keisti renginio dalyvius' : 'Dalyvausiu'}</CampAction>
               {registration.status !== 'not_going' && (
                 <CampAction secondary disabled={saving} onPress={() => {
                   if (registration.booked_activities > 0) {
@@ -142,6 +160,7 @@ function EventRegistrationForm({ event }: { event: Camp }) {
           )}
           {draft && (
             <>
+              <CampMessage>Nurodyk, kas atvyks į renginį. Veiklos dalyvius pasirinksi išsaugojęs šią registraciją.</CampMessage>
               <CountStepper label="Suaugusieji" group="suaugusiųjų" value={draft.adults} disabled={saving}
                 increaseDisabled={limitReached}
                 onDecrease={() => setDraft((current) => current && ({ ...current, adults: current.adults - 1 }))}
@@ -157,6 +176,10 @@ function EventRegistrationForm({ event }: { event: Camp }) {
                     ...current, ages: current.ages.map((value, position) => position === index ? text : value),
                   }))} />
               ))}
+              {error && <CampMessage error>{error}</CampMessage>}
+              <CampAction disabled={saving} onPress={() => void save('going')}>
+                {saving ? 'Saugoma…' : 'Išsaugoti renginio registraciją'}
+              </CampAction>
               <CampAction secondary disabled={saving} onPress={() => { setDraft(null); setError(undefined); }}>
                 Atšaukti keitimą
               </CampAction>
