@@ -66,7 +66,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const userId = session.user.id;
     const [{ data, error }, creation] = await Promise.all([
       supabase.from('camp_members')
-        .select('role, camp:camps!inner(id, name, starts_on, ends_on, created_by)')
+        .select('role, camp:camps!inner(id, name, starts_on, ends_on, created_by, participant_limit)')
         .eq('user_id', userId)
         .order('joined_at')
         .order('camp_id'),

@@ -8,6 +8,7 @@ import { ActivityIndicator, Image, Keyboard, StyleSheet, View } from 'react-nati
 
 import { CampDateField } from '@/components/camp-date-field';
 import { CampAction, CampField, CampForm, CampMessage, campErrorMessage } from '@/components/camp-form';
+import { CapacityField, parseParticipantLimit } from '@/components/registration-capacity';
 import { resolveActivityPhotos, uploadActivityPhoto } from '@/lib/activity-photos';
 import { isCampDate, normalizeTimeInput, toDayKey, toTimeInput } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
@@ -28,7 +29,7 @@ function LoadActivity({ id, camp }: { id: string; camp: Camp }) {
   useEffect(() => {
     let active = true;
     void supabase.from('activities')
-      .select('id, camp_id, title, location, starts_at, ends_at, description, image_url')
+      .select('id, camp_id, title, location, starts_at, ends_at, description, image_url, participant_limit')
       .eq('camp_id', camp.id).eq('id', id).maybeSingle().then(({ data, error }) => {
         if (active) setActivity(error ? null : data);
       });
@@ -46,6 +47,7 @@ function ActivityEditor({ camp, activity, day }: { camp: Camp; activity?: Activi
   const [title, setTitle] = useState(activity?.title ?? '');
   const [location, setLocation] = useState(activity?.location ?? '');
   const [description, setDescription] = useState(activity?.description ?? '');
+  const [limit, setLimit] = useState(activity?.participant_limit?.toString() ?? '');
   const [startDay, setStartDay] = useState(activity ? toDayKey(activity.starts_at) :
     (day && isCampDate(day) && day >= camp.starts_on && day <= camp.ends_on ? day : camp.starts_on));
   const [endOverride, setEndOverride] = useState(activity?.ends_at && toDayKey(activity.ends_at) !== toDayKey(activity.starts_at)
@@ -113,14 +115,16 @@ function ActivityEditor({ camp, activity, day }: { camp: Camp; activity?: Activi
     setError(null);
     Keyboard.dismiss();
     try {
+      const participantLimit = parseParticipantLimit(limit);
       let image = original;
       if (photo) {
         image = photo.path ?? await uploadActivityPhoto(camp.id, photo.asset);
         if (!photo.path) setPhoto({ ...photo, path: image });
       }
-      const { error } = await supabase.rpc('save_camp_activity', {
+      const { error } = await supabase.rpc('save_camp_activity_with_capacity', {
         p_camp_id: camp.id, p_activity_id: id, p_title: title.trim(), p_location: location.trim(),
         p_description: description.trim(), p_starts_local: startsLocal, p_ends_local: endsLocal, p_image_url: image,
+        p_participant_limit: participantLimit,
       });
       if (error) throw error;
       if (router.canGoBack()) router.back();
@@ -156,6 +160,7 @@ function ActivityEditor({ camp, activity, day }: { camp: Camp; activity?: Activi
       <CampDateField label="Pabaigos data" value={endDay} onChange={(date) => setEndOverride(date === startDay ? null : date)}
         minimum={startDay} maximum={lastEndDay} editable={!saving} />
       <CampField label="Aprašymas" value={description} onChangeText={setDescription} multiline maxLength={1500} editable={!saving} />
+      <CapacityField value={limit} onChange={setLimit} editable={!saving} />
       {preview && <Image accessibilityLabel="Veiklos nuotraukos peržiūra" source={{ uri: preview }} style={styles.photo} />}
       <CampAction secondary disabled={saving} onPress={pickPhoto}>{photo || original ? 'Keisti nuotrauką' : 'Pridėti nuotrauką'}</CampAction>
       {(photo || original) && (

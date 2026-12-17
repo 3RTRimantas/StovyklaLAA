@@ -6,17 +6,24 @@ import { CampAction, CampMessage } from '@/components/camp-form';
 import { supabase } from '@/lib/supabase';
 import type { ActivityAttendanceSummary, ActivityRegistrationEntry } from '@/lib/types';
 
-export function ActivityAttendance({ activityId, revision }: { activityId: string; revision: number }) {
+interface AttendanceTarget {
+  kind: 'event' | 'activity';
+  id: string;
+}
+
+export function AttendanceSummary({ kind, id, revision = 0 }: AttendanceTarget & { revision?: number }) {
   const [result, setResult] = useState<{ key: string; summary: ActivityAttendanceSummary | null }>();
   const [expanded, setExpanded] = useState(false);
   const [refresh, setRefresh] = useState(0);
-  const requestKey = `${activityId}:${revision}:${refresh}`;
+  const requestKey = `${kind}:${id}:${revision}:${refresh}`;
   const summary = result?.key === requestKey ? result.summary : undefined;
 
   useFocusEffect(useCallback(() => {
     let active = true;
-    void supabase.rpc('get_activity_attendance_summary', { p_activity_id: activityId })
-      .maybeSingle()
+    const request = kind === 'event'
+      ? supabase.rpc('get_event_attendance_summary', { p_camp_id: id })
+      : supabase.rpc('get_activity_attendance_summary', { p_activity_id: id });
+    void request.maybeSingle()
       .then(
         ({ data, error }) => {
           if (active) setResult({ key: requestKey, summary: error ? null : data as ActivityAttendanceSummary | null });
@@ -26,12 +33,14 @@ export function ActivityAttendance({ activityId, revision }: { activityId: strin
         }
       );
     return () => { active = false; };
-  }, [activityId, requestKey]));
+  }, [kind, id, requestKey]));
 
   return (
     <View style={styles.section}>
       <View style={styles.headingRow}>
-        <Text accessibilityRole="header" style={styles.title}>Dalyvių suvestinė</Text>
+        <Text accessibilityRole="header" style={styles.title}>
+          {kind === 'event' ? 'Renginio dalyvių suvestinė' : 'Veiklos dalyvių suvestinė'}
+        </Text>
         <Pressable accessibilityRole="button" onPress={() => setRefresh((current) => current + 1)} style={styles.refresh}>
           <Text style={styles.refreshText}>Atnaujinti</Text>
         </Pressable>
@@ -61,7 +70,7 @@ export function ActivityAttendance({ activityId, revision }: { activityId: strin
             </CampAction>
           )}
           {expanded && summary.registration_count > 0 && (
-            <RegistrationList key={requestKey} activityId={activityId} />
+            <RegistrationList key={requestKey} kind={kind} id={id} />
           )}
         </>
       )}
@@ -87,12 +96,15 @@ function AgeGroup({ label, count }: { label: string; count: number }) {
   );
 }
 
-function RegistrationList({ activityId }: { activityId: string }) {
+function RegistrationList({ kind, id }: AttendanceTarget) {
   const [entries, setEntries] = useState<ActivityRegistrationEntry[] | null>();
 
   useFocusEffect(useCallback(() => {
     let active = true;
-    void supabase.rpc('list_activity_registrations', { p_activity_id: activityId })
+    const request = kind === 'event'
+      ? supabase.rpc('list_event_registrations', { p_camp_id: id })
+      : supabase.rpc('list_activity_registrations', { p_activity_id: id });
+    void request
       .then(
         ({ data, error }) => {
           if (active) setEntries(error ? null : data as ActivityRegistrationEntry[]);
@@ -102,7 +114,7 @@ function RegistrationList({ activityId }: { activityId: string }) {
         }
       );
     return () => { active = false; };
-  }, [activityId]));
+  }, [kind, id]));
 
   if (entries === undefined) return <ActivityIndicator accessibilityLabel="Kraunamos registracijos" color="#2f6f4f" />;
   if (entries === null) return <CampMessage error>Nepavyko įkelti registracijų. Atnaujinkite suvestinę.</CampMessage>;

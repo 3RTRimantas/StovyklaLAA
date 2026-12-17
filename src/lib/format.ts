@@ -72,7 +72,7 @@ export function formatDayShort(dayKey: string): string {
   return format(parseISO(dayKey), 'EEE d', { locale: lt });
 }
 
-export function formatTimeRange(activity: Activity): string {
+export function formatTimeRange(activity: Pick<Activity, 'starts_at' | 'ends_at'>): string {
   const start = parseISO(activity.starts_at);
   const from = toTimeInput(activity.starts_at);
   if (!activity.ends_at) {

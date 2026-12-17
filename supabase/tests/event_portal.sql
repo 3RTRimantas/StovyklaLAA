@@ -31,9 +31,9 @@ values ('11000000-0000-4000-8000-000000000001', 'owner@example.test', now(), '{}
        ('11000000-0000-4000-8000-000000000004', 'second-owner@example.test', now(), '{}'),
        ('11000000-0000-4000-8000-000000000005', 'co-organizer@example.test', now(), '{}');
 
-insert into public.camps(id, name, starts_on, ends_on, created_by)
-values ('21000000-0000-4000-8000-000000000001', 'Pirmas testinis renginys', '2027-07-01', '2027-07-02', '11000000-0000-4000-8000-000000000001'),
-       ('21000000-0000-4000-8000-000000000002', 'Antras testinis renginys', '2027-07-01', '2027-07-02', '11000000-0000-4000-8000-000000000004');
+insert into public.camps(id, name, starts_on, ends_on, created_by, requires_event_registration)
+values ('21000000-0000-4000-8000-000000000001', 'Pirmas testinis renginys', '2027-07-01', '2027-07-02', '11000000-0000-4000-8000-000000000001', false),
+       ('21000000-0000-4000-8000-000000000002', 'Antras testinis renginys', '2027-07-01', '2027-07-02', '11000000-0000-4000-8000-000000000004', false);
 
 insert into public.camp_members(camp_id, user_id, role)
 values ('21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000001', 'organizer'),
@@ -256,5 +256,104 @@ select pg_temp.check_denied($sql$select public.save_camp('21000000-0000-4000-800
 select pg_temp.check_denied($sql$insert into public.camps(name, starts_on, ends_on, created_by)
   values ('Negalima', '2027-07-01', '2027-07-02', '11000000-0000-4000-8000-000000000002')$sql$,
   'the Data API also denies direct event creation by a participant');
+
+-- Event and activity capacities count people rather than accounts.
+select set_config('app.capacity_event', '21000000-0000-4000-8000-000000000005', true);
+select set_config('app.capacity_surf', '31000000-0000-4000-8000-000000000005', true);
+select set_config('app.capacity_games', '31000000-0000-4000-8000-000000000006', true);
+select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000001', true);
+select public.save_camp_with_capacity(current_setting('app.capacity_event')::uuid, true, 'Piknikas prie jūros',
+  '2027-07-01', '2027-07-02', 6);
+select set_config('app.capacity_code', invite_code, true) from public.camps where id = current_setting('app.capacity_event')::uuid;
+select public.save_camp_activity_with_capacity(current_setting('app.capacity_event')::uuid,
+  current_setting('app.capacity_surf')::uuid, 'Banglentės', 'Paplūdimys', '', '2027-07-01 10:00', '2027-07-01 11:00', null, 2);
+select public.save_camp_activity_with_capacity(current_setting('app.capacity_event')::uuid,
+  current_setting('app.capacity_games')::uuid, 'Stalo žaidimai', 'Paplūdimys', '', '2027-07-01 12:00', '2027-07-01 14:00', null, null);
+
+select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000002', true);
+select public.join_camp(current_setting('app.capacity_code'));
+select pg_temp.check_denied($sql$select public.save_my_activity_selection(current_setting('app.capacity_surf')::uuid,
+  'going', '{}', array[1])$sql$, 'activity requires an event registration');
+select pg_temp.check_denied($sql$select public.save_my_activity_registration(current_setting('app.capacity_surf')::uuid,
+  'going', 1, '{}')$sql$, 'legacy client cannot bypass the event registration');
+select public.save_my_event_registration(current_setting('app.capacity_event')::uuid, 'going', 2, array[6, 9, 14]);
+select pg_temp.check_denied($sql$select public.save_my_activity_selection(current_setting('app.capacity_surf')::uuid,
+  'going', '{}', array[2,2])$sql$, 'selection cannot repeat a person');
+select pg_temp.check_denied($sql$select public.save_my_activity_selection(current_setting('app.capacity_surf')::uuid,
+  'going', array[3], '{}')$sql$, 'selection cannot include someone outside the event party');
+select pg_temp.check_denied($sql$select public.save_my_activity_selection(current_setting('app.capacity_surf')::uuid,
+  'going', '{}', array[1,2,3])$sql$, 'one party cannot exceed an activity limit');
+select public.save_my_activity_selection(current_setting('app.capacity_surf')::uuid, 'going', '{}', array[2,3]);
+select public.save_my_activity_selection(current_setting('app.capacity_games')::uuid, 'going', array[1,2], array[1,2,3]);
+select pg_temp.check_portal((select people_count = 2 and child_ages = array[9,14] and child_positions = array[2,3]
+  from public.get_my_activity_booking(current_setting('app.capacity_surf')::uuid)), 'two exact children are booked');
+select pg_temp.check_denied($sql$select public.save_my_event_registration(current_setting('app.capacity_event')::uuid,
+  'going', 2, array[6,9])$sql$, 'cannot remove a person booked into an activity');
+select public.save_my_event_registration(current_setting('app.capacity_event')::uuid, 'going', 2, array[6,10,14]);
+select pg_temp.check_portal((select child_ages = array[10,14]
+  from public.get_my_activity_booking(current_setting('app.capacity_surf')::uuid)), 'age corrections propagate to activities');
+select pg_temp.check_denied($sql$select public.list_event_registrations(current_setting('app.capacity_event')::uuid)$sql$,
+  'a participant cannot see other attendees');
+select pg_temp.check_denied($sql$insert into public.participation(activity_id,user_id,people_count)
+  values(current_setting('app.capacity_surf')::uuid, auth.uid(), 6)$sql$, 'direct writes cannot bypass limits');
+
+select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000003', true);
+select public.join_camp(current_setting('app.capacity_code'));
+select pg_temp.check_denied($sql$select public.save_my_event_registration(current_setting('app.capacity_event')::uuid,
+  'going', 2, '{}')$sql$, 'event prevents overbooking across accounts');
+select public.save_my_event_registration(current_setting('app.capacity_event')::uuid, 'going', 1, '{}');
+select pg_temp.check_portal((select available_places = 0 and status is null
+  from public.get_my_activity_booking(current_setting('app.capacity_surf')::uuid)), 'full activity shows zero and no other account data');
+select pg_temp.check_denied($sql$select public.save_my_activity_selection(current_setting('app.capacity_surf')::uuid,
+  'going', array[1], '{}')$sql$, 'full activity blocks a new registration');
+select public.save_my_activity_selection(current_setting('app.capacity_games')::uuid, 'going', array[1], '{}');
+
+select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000004', true);
+select pg_temp.check_denied($sql$select public.list_event_activity_attendance(current_setting('app.capacity_event')::uuid)$sql$,
+  'another organizer cannot see this event summary');
+select pg_temp.check_portal((select count(*) = 0 from public.get_my_event_registration(current_setting('app.capacity_event')::uuid)),
+  'nonmembers cannot read event registration');
+select public.join_camp(current_setting('app.capacity_code'));
+select pg_temp.check_portal((select available_places = 0 from public.get_my_event_registration(current_setting('app.capacity_event')::uuid)),
+  'joining by invite does not reserve space');
+select pg_temp.check_denied($sql$select public.save_my_event_registration(current_setting('app.capacity_event')::uuid,
+  'going', 1, '{}')$sql$, 'full event blocks a new registration');
+
+select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000001', true);
+select pg_temp.check_portal((select total_people = 6 and adult_count = 3 and child_count = 3
+  from public.get_event_attendance_summary(current_setting('app.capacity_event')::uuid)), 'event summary counts each person once');
+select pg_temp.check_portal((select total_people = 2 and children_7_12 = 1 and children_13_17 = 1
+  from public.get_activity_attendance_summary(current_setting('app.capacity_surf')::uuid)), 'surf has only two children');
+select pg_temp.check_portal((select total_people = 6 and participant_limit is null
+  from public.list_event_activity_attendance(current_setting('app.capacity_event')::uuid) where title = 'Stalo žaidimai'),
+  'the second, unlimited activity has its own separate attendance');
+select pg_temp.check_denied($sql$select public.save_camp_with_capacity(current_setting('app.capacity_event')::uuid,
+  false, 'Piknikas prie jūros', '2027-07-01', '2027-07-02', 5)$sql$, 'event limit cannot cancel existing bookings');
+select pg_temp.check_denied($sql$select public.save_camp_activity_with_capacity(current_setting('app.capacity_event')::uuid,
+  current_setting('app.capacity_surf')::uuid, 'Banglentės', '', '', '2027-07-01 10:00', '2027-07-01 11:00', null, 1)$sql$,
+  'activity limit cannot cancel existing bookings');
+
+select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000002', true);
+select public.save_my_activity_selection(current_setting('app.capacity_surf')::uuid, 'going', '{}', array[1,2]);
+select public.save_my_event_registration(current_setting('app.capacity_event')::uuid, 'not_going', 0, '{}');
+select pg_temp.check_portal((select status = 'not_going' and available_places = 2
+  from public.get_my_activity_booking(current_setting('app.capacity_surf')::uuid)), 'event cancellation frees activity places');
+select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000004', true);
+select public.save_my_event_registration(current_setting('app.capacity_event')::uuid, 'going', 1, '{}');
+select public.save_my_activity_selection(current_setting('app.capacity_surf')::uuid, 'going', array[1], '{}');
+
+select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000001', true);
+select public.remove_event_member(current_setting('app.capacity_event')::uuid, '11000000-0000-4000-8000-000000000004');
+select pg_temp.check_portal((select total_people = 1 from public.get_event_attendance_summary(current_setting('app.capacity_event')::uuid)),
+  'removing a member frees their event places');
+select pg_temp.check_portal((select total_people = 0 from public.get_activity_attendance_summary(current_setting('app.capacity_surf')::uuid)),
+  'removing a member frees their activity places');
+select set_config('app.capacity_reinvite', token, true)
+  from public.prepare_named_camp_invite(current_setting('app.capacity_event')::uuid, 'second-owner@example.test',
+    'participant', 'Jonas', 'Jonaitis');
+select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000004', true);
+select public.accept_camp_invite(current_setting('app.capacity_reinvite'));
+select pg_temp.check_portal((select status = 'not_going' and available_places = 2
+  from public.get_my_activity_booking(current_setting('app.capacity_surf')::uuid)), 'rejoining does not reclaim old activity places');
 
 rollback;

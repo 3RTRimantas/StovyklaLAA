@@ -5,6 +5,7 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { CampDateField } from '@/components/camp-date-field';
 import { CampAction, CampField, CampForm, CampMessage, campErrorMessage } from '@/components/camp-form';
+import { CapacityField, parseParticipantLimit } from '@/components/registration-capacity';
 import { isCampDate, toDayKey } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
 import type { Camp } from '@/lib/types';
@@ -25,6 +26,7 @@ function CampSettings({ camp }: { camp?: Camp }) {
   const [id] = useState(() => camp?.id ?? uuid.v4());
   const today = toDayKey(new Date().toISOString());
   const [name, setName] = useState(camp?.name ?? '');
+  const [limit, setLimit] = useState(camp?.participant_limit?.toString() ?? '');
   const [start, setStart] = useState(camp?.starts_on ?? today);
   const [endOverride, setEndOverride] = useState(camp && camp.ends_on !== camp.starts_on ? camp.ends_on : null);
   const end = endOverride ?? start;
@@ -46,8 +48,9 @@ function CampSettings({ camp }: { camp?: Camp }) {
     setSaving(true);
     setError(null);
     try {
-      const { error } = await supabase.rpc('save_camp', {
+      const { error } = await supabase.rpc('save_camp_with_capacity', {
         p_camp_id: id, p_create: !camp, p_name: name.trim(), p_starts_on: start.trim(), p_ends_on: end.trim(),
+        p_participant_limit: parseParticipantLimit(limit),
       });
       if (error) throw error;
       const selected = await refreshMembership(id);
@@ -66,6 +69,7 @@ function CampSettings({ camp }: { camp?: Camp }) {
       <CampDateField label="Pradžios data" value={start} onChange={changeStart} editable={!saving} />
       <CampDateField label="Pabaigos data" value={end} onChange={(date) => setEndOverride(date === start ? null : date)}
         minimum={start} editable={!saving} />
+      <CapacityField value={limit} onChange={setLimit} editable={!saving} />
       {error && <CampMessage error>{error}</CampMessage>}
       <CampAction disabled={saving} onPress={save}>{saving ? 'Saugoma…' : 'Išsaugoti renginį'}</CampAction>
       {camp && (

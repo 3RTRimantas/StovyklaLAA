@@ -16,10 +16,11 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { EventMonthCalendar } from '@/components/event-month-calendar';
+import { availablePlacesLabel } from '@/components/registration-capacity';
 import { resolveActivityPhotos } from '@/lib/activity-photos';
 import { campDays, formatDayLabel, formatDayShort, formatTimeRange, toDayKey } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
-import type { Activity, Participation } from '@/lib/types';
+import type { Activity, EventRegistration, Participation } from '@/lib/types';
 import { useSession } from '@/providers/session-provider';
 
 const activityFilters = [
@@ -46,6 +47,7 @@ function CampCalendar() {
   const [activities, setActivities] = useState<Activity[]>([]);
   const [images, setImages] = useState(new Map<string, string>());
   const [goingIds, setGoingIds] = useState<Set<string>>(new Set());
+  const [registration, setRegistration] = useState<EventRegistration>();
   const [filter, setFilter] = useState<(typeof activityFilters)[number]['value']>('all');
   const [chosenDay, setChosenDay] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -70,10 +72,10 @@ function CampCalendar() {
     setRefreshing(true);
     setLoadError(false);
     try {
-      const [calendarResult, participationResult] = await Promise.all([
+      const [calendarResult, participationResult, registrationResult] = await Promise.all([
         supabase
           .from('activities')
-          .select('id, camp_id, title, location, starts_at, ends_at, description, image_url')
+          .select('id, camp_id, title, location, starts_at, ends_at, description, image_url, participant_limit')
           .eq('camp_id', campId)
           .order('starts_at'),
         supabase
@@ -82,6 +84,7 @@ function CampCalendar() {
           .eq('user_id', userId)
           .eq('status', 'going')
           .eq('activities.camp_id', campId),
+        supabase.rpc('get_my_event_registration', { p_camp_id: campId }).single(),
       ]);
       if (calendarResult.error) throw calendarResult.error;
 
@@ -91,6 +94,7 @@ function CampCalendar() {
 
       setActivities(list);
       setImages(photos);
+      if (!registrationResult.error) setRegistration(registrationResult.data as EventRegistration);
       if (participationResult.error) {
         setLoadError(true);
       } else {
@@ -159,6 +163,9 @@ function CampCalendar() {
   };
 
   const web = Platform.OS === 'web';
+  const booked = registration?.status === 'going'
+    ? (registration.adult_count ?? 0) + (registration.child_ages?.length ?? 0) : 0;
+  const registrationLabel = booked > 0 ? `Dalyvavimas renginyje · ${booked} žm.` : 'Dalyvavimas renginyje';
   const calendarHeader = (
     <>
       <View style={styles.header}>
@@ -202,6 +209,18 @@ function CampCalendar() {
         {signOutError ? <Text style={styles.error}>{signOutError}</Text> : null}
         {!loadError && membershipError && <Text style={styles.error}>{membershipError}</Text>}
       </View>
+
+      <Pressable accessibilityRole="button"
+        onPress={() => router.push({ pathname: '/event/registration', params: { id: camp.id } })}
+        style={styles.registration}>
+        <View style={styles.registrationText}>
+          <Text style={styles.registrationTitle}>{registrationLabel}</Text>
+          {registration && (
+            <Text style={styles.cardLocation}>{availablePlacesLabel(registration.available_places, booked)}</Text>
+          )}
+        </View>
+        <Text style={styles.registrationTitle}>›</Text>
+      </Pressable>
 
       {web ? (
         selectedDay && <EventMonthCalendar days={days} selectedDay={selectedDay} today={today}
@@ -362,6 +381,11 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
   },
+  registration: { marginHorizontal: 16, marginTop: 6, marginBottom: 8, paddingVertical: 9, paddingHorizontal: 12,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10,
+    borderRadius: 9, borderWidth: 1, borderColor: '#cbd8d0', backgroundColor: '#fff' },
+  registrationText: { flex: 1, gap: 2 },
+  registrationTitle: { color: '#215338', fontSize: 15, fontWeight: '700' },
   campName: {
     fontSize: 22,
     fontWeight: '700',

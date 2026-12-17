@@ -28,6 +28,7 @@ export interface Camp {
   starts_on: string;
   ends_on: string;
   created_by: string;
+  participant_limit: number | null;
 }
 
 export interface CampMember {
@@ -65,6 +66,7 @@ export interface Activity {
   ends_at: string | null;
   description: string | null;
   image_url: string | null;
+  participant_limit: number | null;
 }
 
 export interface Participation {
@@ -77,6 +79,26 @@ export interface Participation {
 export interface ActivityRegistration extends Pick<Participation, 'status' | 'people_count'> {
   adult_count: number | null;
   child_ages: number[] | null;
+}
+
+export interface EventRegistration {
+  status: ParticipationStatus | null;
+  adult_count: number | null;
+  child_ages: number[] | null;
+  available_places: number | null;
+  booked_activities: number;
+}
+
+export interface ActivityBooking extends Omit<ActivityRegistration, 'status' | 'people_count'> {
+  status: ParticipationStatus | null;
+  people_count: number | null;
+  adult_positions: number[] | null;
+  child_positions: number[] | null;
+  available_places: number | null;
+}
+
+export interface EventActivityAttendance extends Pick<Activity, 'id' | 'title' | 'starts_at' | 'ends_at' | 'participant_limit'> {
+  total_people: number;
 }
 
 export interface ActivityAttendanceSummary {
