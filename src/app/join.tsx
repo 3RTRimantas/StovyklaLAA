@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Redirect } from 'expo-router';
+import { Redirect, useRouter } from 'expo-router';
 import {
   ActivityIndicator,
   Pressable,
@@ -10,11 +10,14 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { campErrorMessage } from '@/components/camp-form';
+import { inviteToken } from '@/lib/camp-invites';
 import { supabase } from '@/lib/supabase';
 import { useSession } from '@/providers/session-provider';
 
 export default function JoinScreen() {
-  const { session, camp, loading: sessionLoading, refreshMembership } = useSession();
+  const { session, loading: sessionLoading, refreshMembership } = useSession();
+  const router = useRouter();
   const [code, setCode] = useState('');
   const [joining, setJoining] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -22,20 +25,21 @@ export default function JoinScreen() {
   if (!sessionLoading && !session) {
     return <Redirect href="/login" />;
   }
-  if (!sessionLoading && camp) {
-    return <Redirect href="/camp" />;
-  }
-
   const join = async () => {
     const trimmed = code.trim();
     if (!trimmed) {
       setError('Įvesk pakvietimo kodą');
       return;
     }
+    const token = inviteToken(trimmed);
+    if (token) {
+      router.push({ pathname: '/invite', params: { token } });
+      return;
+    }
     setError(null);
     setJoining(true);
     try {
-      const { error: rpcError } = await supabase.rpc('join_camp', {
+      const { data: campId, error: rpcError } = await supabase.rpc('join_camp', {
         p_invite_code: trimmed,
       });
       if (rpcError) {
@@ -43,11 +47,12 @@ export default function JoinScreen() {
           rpcError.message.includes('nerastas') ? 'Toks pakvietimo kodas nerastas' : rpcError.message
         );
       }
-      if (!(await refreshMembership())) {
-        throw new Error('Nepavyko įkelti stovyklos. Bandykite dar kartą.');
+      if ((await refreshMembership(campId))?.id !== campId) {
+        throw new Error('Nepavyko įkelti renginio. Bandykite dar kartą.');
       }
+      router.replace('/event');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Nepavyko prisijungti prie stovyklos.');
+      setError(campErrorMessage(e, 'Nepavyko prisijungti prie renginio.'));
     } finally {
       setJoining(false);
     }
@@ -56,17 +61,17 @@ export default function JoinScreen() {
   return (
     <SafeAreaView style={styles.safe}>
       <View style={styles.container}>
-        <Text style={styles.emoji}>⛺</Text>
-        <Text style={styles.title}>Prisijunk prie stovyklos</Text>
+        <Text style={styles.title}>Prisijunk prie renginio</Text>
         <Text style={styles.subtitle}>
-          Įvesk pakvietimo kodą, kurį davė stovyklos organizatorius
+          Įvesk organizatoriaus suteiktą pakvietimo kodą.
         </Text>
 
         <TextInput
           style={styles.input}
           value={code}
           onChangeText={setCode}
-          placeholder="Pvz. AB12CD34"
+          accessibilityLabel="Pakvietimo kodas"
+          placeholder="Pvz. K7M4PX"
           autoCapitalize="characters"
           autoCorrect={false}
           placeholderTextColor="#9ca3af"
@@ -85,6 +90,9 @@ export default function JoinScreen() {
         </Pressable>
 
         {error ? <Text style={styles.error}>{error}</Text> : null}
+        <Pressable accessibilityRole="button" onPress={() => router.dismissTo('/')} style={styles.signOut}>
+          <Text style={styles.signOutText}>‹ Renginiai</Text>
+        </Pressable>
 
         <Pressable
           style={styles.signOut}
@@ -107,10 +115,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     padding: 32,
-  },
-  emoji: {
-    fontSize: 56,
-    marginBottom: 12,
   },
   title: {
     fontSize: 24,

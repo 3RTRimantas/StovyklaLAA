@@ -45,3 +45,6 @@ example
 # local env
 .env
 .env.local
+
+# Firebase configuration downloaded for local Android builds
+/google-services.json
