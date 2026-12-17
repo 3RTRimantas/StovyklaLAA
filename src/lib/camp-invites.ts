@@ -2,7 +2,7 @@ import { FunctionsHttpError } from '@supabase/supabase-js';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { supabase } from './supabase';
-import type { CampRole } from './types';
+import type { CampRole, InviteRecipient } from './types';
 
 export type InviteDelivery = { email: string; status: 'sent' | 'already_sent' | 'failed'; message?: string };
 
@@ -19,9 +19,14 @@ export const readPendingInvite = () => AsyncStorage.getItem(pendingInviteKey).ca
 export const keepPendingInvite = (token: string) => AsyncStorage.setItem(pendingInviteKey, token);
 export const clearPendingInvite = () => AsyncStorage.removeItem(pendingInviteKey);
 
-export async function sendCampInvitations(campId: string, emails: string[], role: CampRole = 'participant') {
+export function validInviteName(value: string) {
+  const name = value.trim();
+  return Boolean(name) && Array.from(name).length <= 80 && !/\p{Cc}/u.test(name);
+}
+
+export async function sendCampInvitations(campId: string, recipients: InviteRecipient[], role: CampRole = 'participant') {
   const { data, error } = await supabase.functions.invoke<{ deliveries: InviteDelivery[] }>('send-event-invites', {
-    body: { campId, emails, role },
+    body: { campId, recipients, role },
   });
   if (error instanceof FunctionsHttpError) {
     const detail = await error.context.json().catch(() => null);

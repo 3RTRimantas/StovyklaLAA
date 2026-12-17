@@ -38,7 +38,6 @@ values ('21000000-0000-4000-8000-000000000001', 'Pirmas testinis renginys', '202
 insert into public.camp_members(camp_id, user_id, role)
 values ('21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000001', 'organizer'),
        ('21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000002', 'participant'),
-       ('21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000003', 'participant'),
        ('21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000004', 'participant'),
        ('21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000005', 'organizer'),
        ('21000000-0000-4000-8000-000000000002', '11000000-0000-4000-8000-000000000004', 'organizer');
@@ -57,7 +56,8 @@ select public.assign_camp_group('21000000-0000-4000-8000-000000000001', '1100000
 select pg_temp.check_portal((select count(*) = 1 and bool_and(group_id = '41000000-0000-4000-8000-000000000002')
   from public.camp_group_members), 'move between groups');
 select set_config('app.portal_test_code', code, true), set_config('app.portal_test_token', token, true)
-  from public.create_camp_invite_with_code('21000000-0000-4000-8000-000000000001', 'other@example.test', 'participant');
+  from public.prepare_named_camp_invite('21000000-0000-4000-8000-000000000001',
+    'other@example.test', 'participant', 'Ieva', 'Jonaitytė');
 
 select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000002', true);
 select pg_temp.check_portal((select title = 'Atnaujinta veikla' from public.activities), 'participant sees the organizer change');
@@ -67,7 +67,8 @@ select pg_temp.check_denied($sql$insert into public.camp_groups(camp_id, name) v
   ('21000000-0000-4000-8000-000000000001', 'Negalima')$sql$, 'participant cannot create a group');
 select pg_temp.check_denied($sql$select public.list_camp_participants('21000000-0000-4000-8000-000000000001')$sql$, 'participant cannot read organizer roster');
 select pg_temp.check_denied($sql$select public.list_activity_registrations('31000000-0000-4000-8000-000000000001')$sql$, 'participant cannot read private counts');
-select pg_temp.check_denied($sql$select public.prepare_camp_invite_delivery('21000000-0000-4000-8000-000000000001', 'test@example.test', 'participant')$sql$, 'participant cannot prepare bulk mail');
+select pg_temp.check_denied($sql$select public.prepare_named_camp_invite('21000000-0000-4000-8000-000000000001',
+  'test@example.test', 'participant', 'Ona', 'Jonaitytė')$sql$, 'participant cannot prepare bulk mail');
 select pg_temp.check_denied($sql$select public.accept_camp_invite_code(current_setting('app.portal_test_code'))$sql$, 'participant cannot claim someone else’s invite');
 select pg_temp.check_portal((select people_count = 5 and child_ages = array[6, 12, 17] from public.save_my_activity_registration(
   '31000000-0000-4000-8000-000000000001', 'going', 2, array[6, 12, 17])), 'RSVP uses the shared calendar row and exact ages');
@@ -94,14 +95,18 @@ select public.send_camp_message('21000000-0000-4000-8000-000000000001', '1100000
   '51000000-0000-4000-8000-000000000002', 'Bandomas atsakymas');
 select pg_temp.check_portal((select last_message_at is not null from public.list_camp_participants('21000000-0000-4000-8000-000000000001')
   where email = 'attendee@example.test'), 'organizer sees recent conversations');
-select pg_temp.check_portal((select code ~ '^[A-Z2-9]{6}$' and not already_sent from public.prepare_camp_invite_delivery(
-  '21000000-0000-4000-8000-000000000001', 'other@example.test', 'participant')), 'bulk prepare reuses the shared short code');
+select pg_temp.check_portal((select code = current_setting('app.portal_test_code') and not already_sent from public.prepare_named_camp_invite(
+  '21000000-0000-4000-8000-000000000001', 'other@example.test', 'participant', 'Ieva', 'Jonaitytė')), 'bulk prepare reuses the shared short code');
 select pg_temp.check_portal((select count(*) = 1 from public.invites where email = 'other@example.test'), 'invite retry does not duplicate the invite row');
-select pg_temp.check_portal((select code ~ '^[A-Z2-9]{6}$' from public.prepare_camp_invite_delivery(
-  '21000000-0000-4000-8000-000000000001', 'new-organizer@example.test', 'organizer')), 'event owner can prepare a single organizer invite');
+select pg_temp.check_portal((select code ~ '^[A-Z2-9]{6}$' from public.prepare_named_camp_invite(
+  '21000000-0000-4000-8000-000000000001', 'new-organizer@example.test', 'organizer', 'Jonas', 'Jonaitis')), 'event owner can prepare a single organizer invite');
+select pg_temp.check_denied($sql$select public.prepare_named_camp_invite(
+  '21000000-0000-4000-8000-000000000001', 'empty@example.test', 'participant', 'Ona', ' ')$sql$, 'surname is mandatory');
+select pg_temp.check_denied($sql$select public.create_camp_invite_with_code(
+  '21000000-0000-4000-8000-000000000001', 'empty@example.test', 'participant')$sql$, 'the old email-only API is closed');
 select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000005', true);
-select pg_temp.check_denied($sql$select public.prepare_camp_invite_delivery(
-  '21000000-0000-4000-8000-000000000001', 'new-organizer@example.test', 'organizer')$sql$, 'co-organizer cannot prepare an organizer invite');
+select pg_temp.check_denied($sql$select public.prepare_named_camp_invite(
+  '21000000-0000-4000-8000-000000000001', 'new-organizer@example.test', 'organizer', 'Jonas', 'Jonaitis')$sql$, 'co-organizer cannot prepare an organizer invite');
 select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000001', true);
 
 select set_config('app.portal_test_invite_id', id::text, true) from public.invites where email = 'other@example.test';
@@ -135,6 +140,37 @@ select pg_temp.check_portal(public.accept_camp_invite(current_setting('app.porta
 select pg_temp.check_portal((select count(*) = 0 from public.messages), 'other participant cannot see the conversation');
 select pg_temp.check_portal((select count(*) = 0 from public.participation), 'other participant cannot see the RSVP');
 
+select public.save_my_activity_registration('31000000-0000-4000-8000-000000000001', 'going', 1, '{}');
+select pg_temp.check_denied($sql$select public.remove_event_member('21000000-0000-4000-8000-000000000001',
+  '11000000-0000-4000-8000-000000000002')$sql$, 'a participant cannot remove another member');
+select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000005', true);
+select pg_temp.check_denied($sql$select public.remove_event_member('21000000-0000-4000-8000-000000000001',
+  '11000000-0000-4000-8000-000000000001')$sql$, 'a co-organizer cannot remove the creator');
+select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000001', true);
+select set_config('app.portal_shared_code', invite_code, true)
+  from public.camps where id = '21000000-0000-4000-8000-000000000001';
+select pg_temp.check_portal((select display_name = 'Ieva Jonaitytė' and has_invitation_name
+  from public.list_event_members('21000000-0000-4000-8000-000000000001') where email = 'other@example.test'),
+  'accepting an invite shows the organizer-provided name');
+select public.assign_camp_group('21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000003',
+  '41000000-0000-4000-8000-000000000001');
+select public.remove_event_member('21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000003');
+select pg_temp.check_portal((select count(*) = 0 from public.list_camp_participants(
+  '21000000-0000-4000-8000-000000000001') where email = 'other@example.test'), 'removed person is no longer in groups');
+select pg_temp.check_portal((select registration_count = 1 from public.get_activity_attendance_summary(
+  '31000000-0000-4000-8000-000000000001')), 'removed person is not counted in attendance');
+select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000003', true);
+select pg_temp.check_portal(not public.is_member('21000000-0000-4000-8000-000000000001'), 'removed person loses event access');
+select pg_temp.check_denied($sql$select public.accept_camp_invite(current_setting('app.portal_test_token'))$sql$, 'old link cannot restore membership');
+select pg_temp.check_denied($sql$select public.accept_camp_invite_code(current_setting('app.portal_test_code'))$sql$, 'old personal code cannot restore membership');
+select pg_temp.check_denied($sql$select public.join_camp(current_setting('app.portal_shared_code'))$sql$, 'shared code cannot bypass removal');
+select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000001', true);
+select set_config('app.portal_fresh_token', token, true)
+  from public.prepare_named_camp_invite('21000000-0000-4000-8000-000000000001', 'other@example.test',
+    'participant', 'Ieva', 'Jonaitytė');
+select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000003', true);
+select pg_temp.check_portal(public.accept_camp_invite(current_setting('app.portal_fresh_token')) =
+  '21000000-0000-4000-8000-000000000001', 'an intentional new invite restores event access');
 select public.save_my_activity_registration('31000000-0000-4000-8000-000000000001', 'not_going', 0, '{}');
 select pg_temp.check_denied($sql$select public.delete_camp('21000000-0000-4000-8000-000000000001',
   'Pirmas testinis renginys', '11000000-0000-4000-8000-000000000001', 'https://example.test/cleanup')$sql$,

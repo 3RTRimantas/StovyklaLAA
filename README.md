@@ -73,9 +73,10 @@ Paleisk migraciją `0006_activity_push_reminders.sql`. Ji įjungia „Supabase C
 
 ### Pakvietimai
 
-- Vienam gavėjui naršyklėje pasirink **Siųsti pakvietimą**. Jei reikia nuorodos ar kodo, rinkis **Paruošti rankiniam siuntimui**. Keliems gavėjams importuok UTF-8 CSV arba įklijuok adresus, peržiūrėk netinkamus adresus bei dublikatus ir pradėk siuntimą. Kelių stulpelių CSV adreso stulpelio antraštė turi būti `email` arba `El. paštas`.
+- Kvietimui įrašyk gavėjo vardą, pavardę ir el. paštą. Naršyklėje rinkis **Siųsti pakvietimą** arba **Paruošti rankiniam siuntimui**. Keliems gavėjams importuok UTF-8 CSV su stulpeliais `Vardas`, `Pavardė` ir `El. paštas` arba įklijuok adresus ir įrašyk trūkstamus vardus peržiūroje.
 - Automatiniam siuntimui tame pačiame „Supabase“ projekte įdiek `send-event-invites` iš `supabase/functions/`. Jei diegi CLI, naudok `supabase functions deploy send-event-invites --project-ref <projekto-id> --no-verify-jwt`. Funkcija pati patikrina sesiją per „Supabase Auth“ ir organizatoriaus vaidmenį konkrečiame renginyje, todėl ji veikia ir su asimetriniais JWT raktais.
 - Pritaikyk `0009_claim_invite_smtp_delivery.sql`. Ji apsaugo nuo pakartotinio laiško siuntimo, kol ankstesnio SMTP bandymo baigtis nežinoma.
+- Pritaikius `0013_named_invitations_and_member_removal.sql`, kartu atnaujink `send-event-invites` ir klientus. Vardiniai pakvietimai įrašo gavėjo vardą ir pavardę į konkretaus renginio narystę. Ankstesnius pakvietimus galima priimti. Pašalinus narį jo ankstesni kvietimai atšaukiami, o narystę gali atkurti naujas asmeninis pakvietimas.
 - Registracijos bei slaptažodžio atkūrimo laiškams „Supabase Auth“ prijunk `smtp.hostinger.com` per 465 prievadą. Naudotojas ir siuntėjo adresas yra `renginiai@abuklik.lt`. Automatiniai pakvietimai naudoja tą pačią dėžutę su slaptažodžiu iš „Supabase“ **Edge Function Secrets** kintamojo `HOSTINGER_SMTP_PASSWORD`. `EVENT_WEB_URL` pagal nutylėjimą yra `https://event.abuklik.lt`. Paskelbus Android programėlę, nustatyk `ANDROID_DOWNLOAD_URL` funkcijai ir `EXPO_PUBLIC_ANDROID_DOWNLOAD_URL` abiejų klientų kūrimui.
 
 ### Dalyvių grupės ir „Salesforce“

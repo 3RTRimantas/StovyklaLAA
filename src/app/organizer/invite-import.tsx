@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
 
 import { CampAction, CampField, CampForm, CampMessage, campErrorMessage } from '@/components/camp-form';
-import { sendCampInvitations } from '@/lib/camp-invites';
+import { sendCampInvitations, validInviteName } from '@/lib/camp-invites';
 import type { InviteDelivery } from '@/lib/camp-invites';
 import { formatEventDates } from '@/lib/format';
 import { invitationLimit, reviewInvitations } from '@/lib/invite-import';
@@ -60,18 +60,27 @@ function InvitationImport({ camp }: { camp: Camp }) {
     }
   }
 
-  const pending = review?.valid.filter((email) =>
+  const pending = review?.valid.filter(({ email }) =>
     !deliveries.some((delivery) => delivery.email === email && delivery.status !== 'failed')) ?? [];
+  const missingNames = pending.some(({ firstName, lastName }) => !validInviteName(firstName) || !validInviteName(lastName));
+
+  function changeName(email: string, field: 'firstName' | 'lastName', value: string) {
+    setReview(current => current && {
+      ...current,
+      valid: current.valid.map(recipient => recipient.email === email ? { ...recipient, [field]: value } : recipient),
+    });
+  }
 
   async function send() {
-    if (busy || !pending.length) return;
+    if (busy || missingNames || !pending.length) return;
     setBusy(true);
     setError(null);
     try {
       for (let offset = 0; offset < pending.length; offset += invitationLimit) {
-        const emails = pending.slice(offset, offset + invitationLimit);
-        const batch = await sendCampInvitations(camp.id, emails);
-        setDeliveries((previous) => [...previous.filter(({ email }) => !emails.includes(email)), ...batch]);
+        const recipients = pending.slice(offset, offset + invitationLimit);
+        const emails = new Set(recipients.map(({ email }) => email));
+        const batch = await sendCampInvitations(camp.id, recipients);
+        setDeliveries((previous) => [...previous.filter(({ email }) => !emails.has(email)), ...batch]);
       }
     } catch (reason) {
       setError(campErrorMessage(reason, 'Nepavyko išsiųsti pakvietimų.'));
@@ -110,7 +119,7 @@ function InvitationImport({ camp }: { camp: Camp }) {
       <View style={styles.panel}>
         <Text style={styles.sectionTitle}>Arba įkelkite CSV failą</Text>
         <CampMessage>
-          Faile kiekvienam gavėjui skirkite atskirą eilutę. Jei yra keli stulpeliai, adresų stulpelį pavadinkite „email“ arba „El. paštas“.
+          Faile kiekvienam gavėjui skirkite atskirą eilutę. Naudokite stulpelius „Vardas“, „Pavardė“ ir „El. paštas“. Trūkstamus vardus galėsite įrašyti peržiūroje.
         </CampMessage>
         <input ref={fileInput} hidden aria-label="CSV failas" type="file" accept=".csv,text/csv" disabled={busy || previewing}
           onChange={(event) => {
@@ -124,18 +133,35 @@ function InvitationImport({ camp }: { camp: Camp }) {
         {fileName && <CampMessage>{fileName}</CampMessage>}
       </View>
       {!review && (
-        <CampMessage>Peržiūroje patikrinkite gavėjus. Laiškai išsiunčiami paspaudus „Siųsti pakvietimus“.</CampMessage>
+        <CampMessage>Peržiūroje patikrinkite gavėjus ir įrašykite trūkstamus vardus bei pavardes. Tada spauskite „Siųsti pakvietimus“.</CampMessage>
       )}
       {review && (
         <View style={styles.panel}>
           <Text style={styles.sectionTitle}>Pakvietimų peržiūra</Text>
-          <CampMessage>{`Gavėjai (${review.valid.length})\n${review.valid.join('\n')}`}</CampMessage>
+          <CampMessage>{`Gavėjai (${review.valid.length})`}</CampMessage>
+          {review.valid.map(({ email, firstName, lastName }) => {
+            const sent = deliveries.some(delivery => delivery.email === email && delivery.status !== 'failed');
+            return (
+              <View key={email} style={styles.recipient}>
+                <Text style={styles.sectionTitle}>{email}</Text>
+                {sent ? <CampMessage>{`${firstName} ${lastName}`}</CampMessage> : (
+                  <>
+                    <CampField label="Vardas" accessibilityLabel={`Vardas · ${email}`} value={firstName} maxLength={80}
+                      editable={!busy} onChangeText={value => changeName(email, 'firstName', value)} />
+                    <CampField label="Pavardė" accessibilityLabel={`Pavardė · ${email}`} value={lastName} maxLength={80}
+                      editable={!busy} onChangeText={value => changeName(email, 'lastName', value)} />
+                  </>
+                )}
+              </View>
+            );
+          })}
           {!!review.invalid.length && <CampMessage error>{`Netinkami (${review.invalid.length})\n${review.invalid.join('\n')}`}</CampMessage>}
           {!!review.duplicates.length && (
             <CampMessage>{`Pasikartojantys adresai (${review.duplicates.length})\n${review.duplicates.join('\n')}`}</CampMessage>
           )}
           <Text style={styles.sectionTitle}>{`Pakvietimai į „${camp.name}“`}</Text>
-          <CampAction disabled={busy || !pending.length} onPress={send}>
+          {missingNames && <CampMessage>Prieš siųsdami įrašykite kiekvieno gavėjo vardą ir pavardę.</CampMessage>}
+          <CampAction disabled={busy || missingNames || !pending.length} onPress={send}>
             {busy ? 'Siunčiama…' : `Siųsti pakvietimus (${pending.length})`}
           </CampAction>
         </View>
@@ -160,4 +186,5 @@ const styles = StyleSheet.create({
     gap: 10, padding: 14, backgroundColor: '#fff', borderColor: '#dce4df', borderWidth: 1, borderRadius: 12,
   },
   sectionTitle: { color: '#26332a', fontSize: 16, fontWeight: '700' },
+  recipient: { gap: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#dce4df' },
 });

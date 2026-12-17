@@ -1,6 +1,6 @@
 import { Redirect, useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { CampAction, CampField, CampForm, CampMessage, campErrorMessage } from '@/components/camp-form';
 import { supabase } from '@/lib/supabase';
@@ -11,14 +11,15 @@ export default function OrganizerGroupsScreen() {
   const { camp, role, loading, session } = useSession();
   if (loading) return <ActivityIndicator />;
   if (role !== 'organizer' || !camp || !session) return <Redirect href="/" />;
-  return <Groups key={`${session.user.id}:${camp.id}`} campId={camp.id} />;
+  return <Groups key={`${session.user.id}:${camp.id}`} campId={camp.id} campName={camp.name} />;
 }
 
-function Groups({ campId }: { campId: string }) {
+function Groups({ campId, campName }: { campId: string; campName: string }) {
   const [groups, setGroups] = useState<CampGroup[]>([]);
   const [participants, setParticipants] = useState<CampParticipant[]>([]);
   const [name, setName] = useState('');
   const [query, setQuery] = useState('');
+  const [groupFilter, setGroupFilter] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -78,18 +79,33 @@ function Groups({ campId }: { campId: string }) {
   }
 
   const filter = query.trim().toLowerCase();
-  const visible = participants.filter(({ display_name, email }) =>
-    display_name.toLowerCase().includes(filter) || email?.toLowerCase().includes(filter));
+  const visible = participants.filter(({ display_name, email, group_id }) =>
+    (!groupFilter || groupFilter === (group_id ?? 'unassigned')) &&
+    (display_name.toLowerCase().includes(filter) || email?.toLowerCase().includes(filter)));
+  const groupOptions = [{ id: '', name: 'Visi' }, { id: 'unassigned', name: 'Be grupės' }, ...groups];
 
   return (
     <CampForm title="Dalyvių grupės">
+      <Text style={styles.name}>{campName}</Text>
       <CampField label="Naujos grupės pavadinimas" value={name} onChangeText={setName} maxLength={80} editable={!busy} />
       <CampAction disabled={busy || loading || !name.trim()} onPress={createGroup}>Sukurti grupę</CampAction>
       {error && <CampMessage error>{error}</CampMessage>}
       {loading ? <ActivityIndicator /> : (
         <>
+          <Text accessibilityRole="header" style={styles.name}>{`Prisijungę dalyviai (${participants.length})`}</Text>
+          <View style={styles.filters}>
+            {groupOptions.map(({ id, name }) => (
+              <Pressable key={id} accessibilityRole="button" accessibilityState={{ selected: groupFilter === id }}
+                onPress={() => { setGroupFilter(id); setSelected(null); }}
+                style={[styles.filter, groupFilter === id && styles.selectedFilter]}>
+                <Text style={styles.name}>{name}</Text>
+              </Pressable>
+            ))}
+          </View>
           <CampField label="Ieškoti dalyvio pagal vardą ar el. paštą" value={query} onChangeText={setQuery} />
-          {!visible.length && <CampMessage>Dalyvių nerasta.</CampMessage>}
+          {!visible.length && <CampMessage>{participants.length
+            ? 'Dalyvių nerasta.'
+            : 'Dalyviai čia atsiras, kai prisijungs prie renginio.'}</CampMessage>}
           {visible.map((person) => (
             <View key={person.user_id} style={styles.person}>
               <Text style={styles.name}>{person.display_name || person.email || 'Dalyvis'}</Text>
@@ -121,4 +137,7 @@ const styles = StyleSheet.create({
   person: { backgroundColor: '#fff', borderRadius: 10, padding: 12, gap: 7 },
   name: { color: '#1c1c1e', fontSize: 16, fontWeight: '700' },
   detail: { color: '#4b5563', fontSize: 14 },
+  filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  filter: { paddingHorizontal: 10, paddingVertical: 8, borderRadius: 8, backgroundColor: '#fff', borderWidth: 1, borderColor: '#dce4df' },
+  selectedFilter: { backgroundColor: '#e8f0ec', borderColor: '#2f6f4f' },
 });

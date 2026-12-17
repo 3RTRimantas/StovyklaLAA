@@ -12,6 +12,7 @@ interface Invitation {
 }
 
 type Delivery = { email: string; status: 'sent' | 'already_sent' | 'failed'; message?: string };
+type Recipient = { email: string; firstName: string; lastName: string };
 
 const webOrigin = new URL(Deno.env.get('EVENT_WEB_URL') || 'https://event.abuklik.lt').origin;
 const androidUrl = Deno.env.get('ANDROID_DOWNLOAD_URL')?.trim();
@@ -21,6 +22,12 @@ const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const sender = 'renginiai@abuklik.lt';
 const emailPattern = /^[^\s@,;<>"\\]+@[^\s@,;<>"\\]+\.[^\s@,;<>"\\]+$/;
 const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+function isRecipient(value: unknown): value is Recipient {
+  if (!value || typeof value !== 'object') return false;
+  const { email, firstName, lastName } = value as Partial<Recipient>;
+  return typeof email === 'string' && typeof firstName === 'string' && typeof lastName === 'string';
+}
 
 function smtpRejected(error: unknown) {
   if (!error || typeof error !== 'object') return false;
@@ -55,17 +62,25 @@ Deno.serve(async (request) => {
 
   const input = await request.json().catch(() => null);
   const campId: unknown = input?.campId;
-  const addresses: unknown = input?.emails;
+  const addresses: unknown = input?.recipients;
   const inviteRole: unknown = input?.role ?? 'participant';
   if (typeof campId !== 'string' || !uuidPattern.test(campId) || !Array.isArray(addresses)
-    || !addresses.length || addresses.length > 50 || addresses.some((value) => typeof value !== 'string')
+    || !addresses.length || addresses.length > 50 || !addresses.every(isRecipient)
     || (inviteRole !== 'participant' && inviteRole !== 'organizer')
     || (inviteRole === 'organizer' && addresses.length !== 1)) {
-    return json({ message: 'Patikrinkite renginį ir gavėjų sąrašą.' }, 400);
+    return json({ message: 'Patikrinkite renginį ir gavėjų vardus, pavardes bei el. paštus.' }, 400);
   }
-  const emails = [...new Set((addresses as string[]).map((value) => value.trim().toLowerCase()))];
-  if (emails.some((email) => email.length > 254 || !emailPattern.test(email))) {
+  const recipients = new Map<string, Recipient>();
+  for (const address of addresses) {
+    const email = address.email.trim().toLowerCase();
+    recipients.set(email, { email, firstName: address.firstName.trim(), lastName: address.lastName.trim() });
+  }
+  if ([...recipients.keys()].some((email) => email.length > 254 || !emailPattern.test(email))) {
     return json({ message: 'Sąraše yra netinkamų el. pašto adresų.' }, 400);
+  }
+  if ([...recipients.values()].some(({ firstName, lastName }) => [firstName, lastName]
+    .some(name => !name || Array.from(name).length > 80 || /\p{Cc}/u.test(name)))) {
+    return json({ message: 'Įrašykite kiekvieno gavėjo vardą ir pavardę.' }, 400);
   }
 
   const { data: role, error: roleError } = await client.from('camp_members').select('role')
@@ -77,7 +92,7 @@ Deno.serve(async (request) => {
   const smtpOptions = {
     host: 'smtp.hostinger.com', port: 465, secure: true,
     auth: { user: sender, pass: password },
-    pool: true as const, maxConnections: 1, maxMessages: emails.length, maxRequeues: 0,
+    pool: true as const, maxConnections: 1, maxMessages: recipients.size, maxRequeues: 0,
     connectionTimeout: 8_000, greetingTimeout: 8_000, socketTimeout: 12_000,
     disableFileAccess: true, disableUrlAccess: true,
   };
@@ -93,16 +108,16 @@ Deno.serve(async (request) => {
   const admin = createClient(apiUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
   const deliveries: Delivery[] = [];
   try {
-    for (const email of emails) {
+    for (const { email, firstName, lastName } of recipients.values()) {
       if (Date.now() >= deadline) {
         deliveries.push({ email, status: 'failed', message: 'siuntimas dar nepradėtas, bandykite dar kartą' });
         continue;
       }
-      const { data, error } = await client.rpc('prepare_camp_invite_delivery', {
-        p_camp_id: campId, p_email: email, p_role: inviteRole,
+      const { data, error } = await client.rpc('prepare_named_camp_invite', {
+        p_camp_id: campId, p_email: email, p_role: inviteRole, p_first_name: firstName, p_last_name: lastName,
       }).single<Invitation>();
       if (error || !data) {
-        deliveries.push({ email, status: 'failed', message: 'nepavyko paruošti pakvietimo' });
+        deliveries.push({ email, status: 'failed', message: error?.code === 'P0001' ? error.message : 'nepavyko paruošti pakvietimo' });
         continue;
       }
       if (data.already_sent) {

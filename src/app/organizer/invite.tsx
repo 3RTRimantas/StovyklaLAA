@@ -4,9 +4,9 @@ import { useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 
 import { CampAction, CampField, CampForm, CampMessage, campErrorMessage } from '@/components/camp-form';
-import { sendCampInvitations } from '@/lib/camp-invites';
+import { sendCampInvitations, validInviteName } from '@/lib/camp-invites';
 import { supabase } from '@/lib/supabase';
-import type { Camp, CampRole } from '@/lib/types';
+import type { Camp, CampRole, InviteRecipient } from '@/lib/types';
 import { useSession } from '@/providers/session-provider';
 
 const androidDownloadUrl = process.env.EXPO_PUBLIC_ANDROID_DOWNLOAD_URL?.trim();
@@ -20,31 +20,37 @@ export default function InviteOrganizerScreen() {
 
 function InviteComposer({ camp, canInviteOrganizers }: { camp: Camp; canInviteOrganizers: boolean }) {
   const [email, setEmail] = useState('');
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
   const [role, setRole] = useState<CampRole>('participant');
   const [saving, setSaving] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sentMessage, setSentMessage] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const [invitation, setInvitation] = useState<{ token: string; code: string; email: string; role: CampRole } | null>(null);
+  const [invitation, setInvitation] = useState<(InviteRecipient & { token: string; code: string; role: CampRole }) | null>(null);
 
   const isWeb = Platform.OS === 'web';
   const busy = saving || sending;
   const recipient = email.trim().toLowerCase();
   const validRecipient = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient);
+  const namesValid = validInviteName(firstName) && validInviteName(lastName);
+  const contact = { email: recipient, firstName: firstName.trim(), lastName: lastName.trim() };
 
   async function createInvite() {
     if (busy) return;
     if (!validRecipient) return setError('Įveskite galiojantį el. pašto adresą.');
+    if (!namesValid) return setError('Įrašykite gavėjo vardą ir pavardę.');
     setSaving(true);
     setError(null);
     setCopied(false);
     try {
-      const { data, error } = await supabase.rpc('create_camp_invite_with_code', {
+      const { data, error } = await supabase.rpc('prepare_named_camp_invite', {
         p_camp_id: camp.id, p_email: recipient, p_role: role,
+        p_first_name: contact.firstName, p_last_name: contact.lastName,
       }).single<{ token: string; code: string }>();
       if (error) throw error;
-      setInvitation({ ...data, email: recipient, role });
+      setInvitation({ ...data, ...contact, role });
     } catch (reason) {
       setError(campErrorMessage(reason, 'Nepavyko sukurti pakvietimo.'));
     } finally {
@@ -55,10 +61,11 @@ function InviteComposer({ camp, canInviteOrganizers }: { camp: Camp; canInviteOr
   async function sendInvite() {
     if (busy || sentMessage) return;
     if (!validRecipient) return setError('Įveskite galiojantį el. pašto adresą.');
+    if (!namesValid) return setError('Įrašykite gavėjo vardą ir pavardę.');
     setSending(true);
     setError(null);
     try {
-      const [delivery] = await sendCampInvitations(camp.id, [recipient], role);
+      const [delivery] = await sendCampInvitations(camp.id, [contact], role);
       if (delivery?.status === 'sent') setSentMessage(`Pakvietimas perduotas pašto serveriui. Gavėjas ${recipient}.`);
       else if (delivery?.status === 'already_sent') setSentMessage(`Pakvietimas adresu ${recipient} jau buvo pateiktas siųsti.`);
       else throw new Error(delivery?.message || 'Nepavyko išsiųsti pakvietimo.');
@@ -72,6 +79,8 @@ function InviteComposer({ camp, canInviteOrganizers }: { camp: Camp; canInviteOr
   function resetInvite() {
     setInvitation(null);
     setEmail('');
+    setFirstName('');
+    setLastName('');
     setError(null);
     setSentMessage(null);
     setCopied(false);
@@ -129,7 +138,7 @@ function InviteComposer({ camp, canInviteOrganizers }: { camp: Camp; canInviteOr
         </>
       ) : invitation ? (
         <>
-          <CampMessage>{`Pakvietimas paruoštas. Gavėjas ${invitation.email}.`}</CampMessage>
+          <CampMessage>{`Pakvietimas paruoštas. Gavėjas ${invitation.firstName} ${invitation.lastName} (${invitation.email}).`}</CampMessage>
           {isWeb && <CampAction disabled={busy} onPress={sendInvite}>{sending ? 'Siunčiama…' : 'Siųsti per „Hostinger“'}</CampAction>}
           <CampAction secondary={isWeb} disabled={busy} onPress={openEmail}>Atverti el. laišką</CampAction>
           <CampAction secondary disabled={busy} onPress={shareInvite}>{isWeb ? 'Kopijuoti pakvietimą' : 'Bendrinti pakvietimą'}</CampAction>
@@ -138,6 +147,8 @@ function InviteComposer({ camp, canInviteOrganizers }: { camp: Camp; canInviteOr
         </>
       ) : (
         <>
+          <CampField label="Vardas" value={firstName} onChangeText={setFirstName} autoCapitalize="words" maxLength={80} editable={!busy} />
+          <CampField label="Pavardė" value={lastName} onChangeText={setLastName} autoCapitalize="words" maxLength={80} editable={!busy} />
           <CampField label="Gavėjo el. paštas" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} value={email} onChangeText={setEmail} editable={!busy} />
           {canInviteOrganizers && (
             <View style={styles.roles}>
@@ -150,7 +161,7 @@ function InviteComposer({ camp, canInviteOrganizers }: { camp: Camp; canInviteOr
               ))}
             </View>
           )}
-          <CampMessage>Pakvietimą galės priimti tik šiuo el. paštu prisijungęs gavėjas.</CampMessage>
+          <CampMessage>Vardas, pavardė ir el. paštas privalomi. Renginio sąraše bus rodomas čia nurodytas vardas ir pavardė.</CampMessage>
           {isWeb && <CampAction disabled={busy} onPress={sendInvite}>{sending ? 'Siunčiama…' : 'Siųsti pakvietimą'}</CampAction>}
           <CampAction secondary={isWeb} disabled={busy} onPress={createInvite}>
             {saving ? 'Kuriama…' : isWeb ? 'Paruošti rankiniam siuntimui' : 'Sukurti pakvietimą'}

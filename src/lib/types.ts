@@ -1,5 +1,19 @@
 export type CampRole = 'participant' | 'organizer';
 
+export interface InviteRecipient {
+  email: string;
+  firstName: string;
+  lastName: string;
+}
+
+export interface EventMember {
+  user_id: string;
+  display_name: string;
+  email: string | null;
+  role: CampRole;
+  has_invitation_name: boolean;
+}
+
 export type ParticipationStatus = 'going' | 'not_going';
 
 export interface Profile {
